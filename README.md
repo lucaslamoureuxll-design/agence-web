@@ -1,0 +1,20 @@
+# Agence web
+
+Application de gestion : entreprises à contacter, clients, devis et contrats, checklists.
+
+- `docs/` : le site, servi tel quel par GitHub Pages (branche `main`, dossier `/docs`).
+- `supabase/migrations/` : la base et ses règles d'accès. Seuls les comptes inscrits dans `private.membres` lisent ou modifient les données.
+- `supabase/functions/redaction/` : la rédaction par l'IA. La clé Anthropic est dans les secrets Supabase (`ANTHROPIC_API_KEY`).
+
+Aucune donnée de prospect ou de client, aucun modèle de contrat et aucune clé secrète ne doit entrer dans ce dépôt. `docs/config.js` ne contient que l'adresse du projet et la clé publique.
+
+## Installer
+
+1. Créer un projet Supabase et appliquer la migration.
+2. Authentication : créer le compte, désactiver les inscriptions, mettre l'adresse du site dans « Site URL ».
+3. Autoriser le compte : `insert into private.membres (user_id) select id from auth.users where email = '…';`
+4. Remplir `docs/config.js`.
+5. GitHub, Settings, Pages : branche `main`, dossier `/docs`.
+6. À la première connexion, choisir le fichier de données pour les transférer.
+
+Rédaction par l'IA (facultatif) : déployer la fonction `redaction`, ajouter le secret `ANTHROPIC_API_KEY`, puis mettre `ia: true` dans `docs/config.js`.

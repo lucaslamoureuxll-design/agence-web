@@ -1,0 +1,10 @@
+.env*
+*.env
+supabase/.temp
+supabase/.branches
+node_modules
+# Jamais de données de prospects ou de clients dans ce dépôt
+donnees-agence*.json
+sauvegarde-agence*.json
+*.csv
+*.pdf
