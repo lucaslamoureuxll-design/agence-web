@@ -1,11 +1,11 @@
-// Connexion par e-mail et mot de passe, puis accès aux données dans Supabase.
+// Connexion par identifiant et mot de passe, puis accès aux données dans Supabase.
 // app.js ne connaît que window.claude.use('db' | 'sample' | 'downloads') et window.Compte.
 {
 const {url, cle, ia} = window.CONFIG, vue = document.querySelector('#vue');
 const COLS = ['base','suivi','ajouts','clients','contrats','coches','reglages','modele'];
 let sb, lance = false, recuperation = false;
 
-const MSG = {invalid_credentials:'E-mail ou mot de passe incorrect.', email_not_confirmed:'Cette adresse n’est pas encore confirmée.', over_request_rate_limit:'Trop d’essais. Attends quelques minutes.', over_email_send_rate_limit:'Trop d’e-mails demandés. Réessaie dans une heure.', weak_password:'Ce mot de passe est trop simple. Choisis-en un plus long.', same_password:'Choisis un mot de passe différent de l’actuel.'};
+const MSG = {invalid_credentials:'Identifiant ou mot de passe incorrect.', email_not_confirmed:'Cette adresse n’est pas encore confirmée.', over_request_rate_limit:'Trop d’essais. Attends quelques minutes.', over_email_send_rate_limit:'Trop d’e-mails demandés. Réessaie dans une heure.', weak_password:'Ce mot de passe est trop simple. Choisis-en un plus long.', same_password:'Choisis un mot de passe différent de l’actuel.'};
 const dire = e => MSG[e?.code] || 'Connexion impossible. Vérifie ta connexion internet et réessaie.';
 
 function porte(html, envoyer) {
@@ -23,34 +23,40 @@ function porte(html, envoyer) {
 }
 const texte = (titre, corps, bouton) => porte(`<h1>${titre}</h1><p>${corps}</p><button class="fort">${bouton}</button>`, () => location.reload());
 
+// Un identifiant simple correspond à une adresse interne, qui ne reçoit pas de courrier.
+const INTERNE = '@compte.invalid', adresse = v => v.includes('@') ? v : v.toLowerCase() + INTERNE;
 function entrer() {
   const {f, dit} = porte(`<h1>Agence web</h1>
-    <label>E-mail<input name="email" type="email" autocomplete="username" required></label>
+    <label>Identifiant<input name="ident" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
     <label>Mot de passe<input name="mdp" type="password" autocomplete="current-password" required></label>
     <button class="fort">Se connecter</button>
     <button type="button" class="lien">Mot de passe oublié</button>`, async f => {
-    const email = f.email.value.trim(), password = f.mdp.value;
-    if (!email || !password) return dit('Remplis ton e-mail et ton mot de passe.');
+    const ident = f.ident.value.trim(), password = f.mdp.value, email = adresse(ident);
+    if (!ident || !password) return dit('Remplis ton identifiant et ton mot de passe.');
     const {error} = await sb.auth.signInWithPassword({email, password});
     if (error) throw error;
+    const {data:{user}} = await sb.auth.getUser();
+    if (user?.user_metadata?.mdp_provisoire) return nouveauMdp(() => ouvrir().catch(() => location.reload()));
     await ouvrir();
   });
   f.querySelector('.lien').addEventListener('click', async () => {
-    const email = f.email.value.trim();
-    if (!email) { dit('Écris d’abord ton e-mail, puis clique à nouveau.'); return f.email.focus(); }
+    const email = f.ident.value.trim();
+    if (!email) { dit('Écris d’abord ton identifiant, puis clique à nouveau.'); return f.ident.focus(); }
+    if (!email.includes('@')) return dit('Ce compte n’a pas d’adresse e-mail. Change le mot de passe depuis supabase.com, ou demande à Claude.');
     const {error} = await sb.auth.resetPasswordForEmail(email, {redirectTo:location.origin + location.pathname});
     dit(error ? dire(error) : 'Si un compte existe avec cette adresse, un lien vient d’être envoyé. Ouvre-le dans ce navigateur.');
   });
 }
-function nouveauMdp() {
-  porte(`<h1>Nouveau mot de passe</h1>
+function nouveauMdp(passer) {
+  const {f} = porte(`<h1>Nouveau mot de passe</h1>${passer ? '<p>Ton mot de passe actuel est provisoire et facile à deviner. Choisis-en un que toi seul connais.</p>' : ''}
     <label>Nouveau mot de passe, 12 caractères au moins<input name="mdp" type="password" autocomplete="new-password" required></label>
-    <button class="fort">Enregistrer</button>`, async (f, dit) => {
+    <button class="fort">Enregistrer</button>${passer ? '<button type="button" class="lien">Plus tard</button>' : ''}`, async (f, dit) => {
     if (f.mdp.value.length < 12) return dit('Il faut au moins 12 caractères.');
-    const {error} = await sb.auth.updateUser({password:f.mdp.value});
+    const {error} = await sb.auth.updateUser({password:f.mdp.value, data:{mdp_provisoire:false}});
     if (error) throw error;
     location.replace(location.pathname);
   });
+  if (passer) f.querySelector('.lien').addEventListener('click', passer);
 }
 
 /* ---------- données ---------- */
@@ -134,7 +140,7 @@ async function ouvrir() {
   if (lance) return; lance = true;
   window.MODELE = modele.data;
   window.Compte = {
-    email:session.user.email, changer:() => { location.hash = ''; nouveauMdp(); },
+    email:session.user.email.replace(INTERNE, ''), changer:() => { location.hash = ''; nouveauMdp(); },
     sortir:async () => { await sb.auth.signOut({scope:'local'}); },
     sauvegarde:async () => { const documents = []; for (const c of COLS) for (const d of await lireCol(c)) documents.push({collection:c, id:d.id, data:d.data}); return JSON.stringify({date:new Date().toISOString(), documents}); }
   };

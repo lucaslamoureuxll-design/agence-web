@@ -11,7 +11,7 @@ Aucune donnée de prospect ou de client, aucun modèle de contrat et aucune clé
 ## Installer
 
 1. Créer un projet Supabase et appliquer la migration.
-2. Authentication : créer le compte, désactiver les inscriptions, mettre l'adresse du site dans « Site URL ».
+2. Authentification : créer le compte (identifiant `nom` = adresse `nom@compte.invalid`), désactiver les inscriptions, mettre l'adresse du site dans « Site URL ».
 3. Autoriser le compte : `insert into private.membres (user_id) select id from auth.users where email = '…';`
 4. Remplir `docs/config.js`.
 5. GitHub, Settings, Pages : branche `main`, dossier `/docs`.
