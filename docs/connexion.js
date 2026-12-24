@@ -49,9 +49,9 @@ function entrer() {
 }
 function nouveauMdp(passer) {
   const {f} = porte(`<h1>Nouveau mot de passe</h1>${passer ? '<p>Ton mot de passe actuel est provisoire et facile à deviner. Choisis-en un que toi seul connais.</p>' : ''}
-    <label>Nouveau mot de passe, 12 caractères au moins<input name="mdp" type="password" autocomplete="new-password" required></label>
+    <label>Nouveau mot de passe, 8 caractères au moins<input name="mdp" type="password" autocomplete="new-password" required></label>
     <button class="fort">Enregistrer</button>${passer ? '<button type="button" class="lien">Plus tard</button>' : ''}`, async (f, dit) => {
-    if (f.mdp.value.length < 12) return dit('Il faut au moins 12 caractères.');
+    if (f.mdp.value.length < 8) return dit('Il faut au moins 8 caractères.');
     const {error} = await sb.auth.updateUser({password:f.mdp.value, data:{mdp_provisoire:false}});
     if (error) throw error;
     location.replace(location.pathname);
