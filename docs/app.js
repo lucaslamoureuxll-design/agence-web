@@ -683,11 +683,24 @@ async function photo(t) {
     ecrire('reglages/profil', {photo:c.toDataURL('image/jpeg', .85)}); rendre(1);
   } catch { toast('Cette image ne s’ouvre pas. Choisis un JPG ou un PNG'); }
 }
+const VERIF = ['etat','motif','source','sourceUrl','verifie','registre','siren','prio','prioAvant'];
+async function verification(t) { // reporte une vérification dans la liste, sans toucher au suivi
+  const f = t.files[0]; t.value = ''; if (!f) return;
+  let l; try { l = JSON.parse(await f.text()).entreprises; } catch {}
+  if (!Array.isArray(l) || !l.length || !l.every(x => x?.id && ['Confirmée','Incertaine','À écarter'].includes(x.etat) && ['A','B','C','E'].includes(x.prio))) return toast('Ce fichier n’est pas une vérification des entreprises');
+  const v = new Map(l.map(x => [x.id, x])); let n = 0;
+  for (const [id, d] of st.base) {
+    const rows = d.rows.map(r => { const x = v.get(r.id); if (!x) return r; n++; return {...r, ...Object.fromEntries(VERIF.filter(k => typeof x[k] === 'string').map(k => [k, x[k]]))}; });
+    ecrire('base/' + id, {rows});
+  }
+  compiler(); rendre(1);
+  toast(await toutEnvoye() ? `${n} entreprises mises à jour, ${l.filter(x => x.etat === 'À écarter').length} écartées` : 'La mise à jour n’est pas encore enregistrée. Vérifie ta connexion');
+}
 function vueInfos() {
   const m = {...DEF, ...st.reglages.get('moi')};
   return `<div class="page"><section class="tete moi">${avatar()}<div><h1>${esc(nomMoi())}</h1><p>${esc(m.marque)}</p><small>Identifiant : ${esc(window.Compte.email)}</small></div><div class="rang pousse"><label class="bt clair">Choisir une photo<input class="cache" type="file" accept="image/*" data-a="photo"></label>${profil().photo ? '<button class="nu" data-a="sansPhoto">Retirer</button>' : ''}</div></section>
   <section class="carte pile" id="boite"><h2>Ma messagerie</h2>${vueBoite()}</section>
-  <h2>Mes informations</h2><p>Elles se placent toutes seules dans tes mails et dans chaque nouveau devis et contrat. Les documents déjà envoyés ne changent pas.</p>${INFOS.map(([t, cs]) => `<section class="carte pile"><h2>${esc(t)}</h2><div class="g3">${cs.map(([k, l]) => champ('reglages/moi', k, l, m[k])).join('')}</div></section>`).join('')}<section class="carte pile"><h2>Mon compte</h2><p>Connecté avec ${esc(window.Compte.email)}. La sauvegarde contient toutes tes entreprises, tes clients, tes mails et tes contrats : garde ce fichier dans un endroit privé.</p><div class="rang"><button data-a="sauvegarde">Télécharger une sauvegarde</button><button data-a="motdepasse">Changer de mot de passe</button><button data-a="sortir">Se déconnecter</button></div></section></div>`;
+  <h2>Mes informations</h2><p>Elles se placent toutes seules dans tes mails et dans chaque nouveau devis et contrat. Les documents déjà envoyés ne changent pas.</p>${INFOS.map(([t, cs]) => `<section class="carte pile"><h2>${esc(t)}</h2><div class="g3">${cs.map(([k, l]) => champ('reglages/moi', k, l, m[k])).join('')}</div></section>`).join('')}<section class="carte pile"><h2>Vérification des entreprises</h2><p>${(v => v ? `Liste vérifiée le ${esc(long(v))}.` : 'La liste n’a pas encore été revérifiée.')(entreprises.reduce((a, p) => p.etat && p.verifie > a ? p.verifie : a, ''))} Choisis un fichier de vérification pour écarter les entreprises fermées ou en liquidation. Ton suivi et tes notes ne changent pas.</p><div><label class="bt choisir">Choisir le fichier<input class="cache" type="file" accept=".json,application/json" data-a="verif"></label></div></section><section class="carte pile"><h2>Mon compte</h2><p>Connecté avec ${esc(window.Compte.email)}. La sauvegarde contient toutes tes entreprises, tes clients, tes mails et tes contrats : garde ce fichier dans un endroit privé.</p><div class="rang"><button data-a="sauvegarde">Télécharger une sauvegarde</button><button data-a="motdepasse">Changer de mot de passe</button><button data-a="sortir">Se déconnecter</button></div></section></div>`;
 }
 
 /* ---------- actions ---------- */
@@ -750,6 +763,7 @@ document.addEventListener('input', e => {
 document.addEventListener('change', e => {
   const t = e.target; if (!pret) return;
   if (t.dataset.a === 'photo') return photo(t);
+  if (t.dataset.a === 'verif') return verification(t);
   if (t.dataset.multi) { const l = [...document.querySelectorAll(`[data-multi][data-k="${t.dataset.k}"]:checked`)].map(x => x.value); ecrire(t.dataset.multi, {f:{[t.dataset.k]:l}}); return rendre(); }
   if (t.dataset.f && t.dataset.f !== 'q') { ui[t.dataset.f] = t.value; if (t.dataset.f !== 'cl') { ui.page = 0; if (t.dataset.f !== 'tri') ui.choix = []; } return rendre(1); }
   if (t.dataset.doc && t.dataset.k) { sauver(t); return t.tagName === 'SELECT' ? rendre(1) : (sale = true, vif()); }
