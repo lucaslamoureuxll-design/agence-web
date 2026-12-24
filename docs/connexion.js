@@ -2,7 +2,7 @@
 // app.js ne connaît que window.claude.use('db' | 'sample' | 'downloads') et window.Compte.
 {
 const {url, cle, ia} = window.CONFIG, vue = document.querySelector('#vue');
-const COLS = ['base','suivi','ajouts','clients','contrats','coches','reglages','modele'];
+const COLS = ['base','suivi','ajouts','clients','contrats','coches','reglages','mails','modele'];
 let sb, lance = false, recuperation = false;
 
 const MSG = {invalid_credentials:'Identifiant ou mot de passe incorrect.', email_not_confirmed:'Cette adresse n’est pas encore confirmée.', over_request_rate_limit:'Trop d’essais. Attends quelques minutes.', over_email_send_rate_limit:'Trop d’e-mails demandés. Réessaie dans une heure.', weak_password:'Ce mot de passe est trop simple. Choisis-en un plus long.', same_password:'Choisis un mot de passe différent de l’actuel.'};
@@ -26,7 +26,7 @@ const texte = (titre, corps, bouton) => porte(`<h1>${titre}</h1><p>${corps}</p><
 // Un identifiant simple correspond à une adresse interne, qui ne reçoit pas de courrier.
 const INTERNE = '@compte.invalid', adresse = v => v.includes('@') ? v : v.toLowerCase() + INTERNE;
 function entrer() {
-  const {f, dit} = porte(`<h1>Agence web</h1>
+  const {f, dit} = porte(`<h1>Scalyweb</h1>
     <label>Identifiant<input name="ident" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
     <label>Mot de passe<input name="mdp" type="password" autocomplete="current-password" required></label>
     <button class="fort">Se connecter</button>
@@ -94,17 +94,24 @@ document.addEventListener('visibilitychange', () => {
 });
 
 /* ---------- IA et fichiers ---------- */
-const sample = {json:async (prompt, {signal} = {}) => {
+async function fonction(nom, corps, signal) {
   const {data:{session}} = await sb.auth.getSession();
   if (!session) throw {code:'session_expired'};
   let r, j;
   try {
-    r = await fetch(url + '/functions/v1/redaction', {method:'POST', signal, headers:{'content-type':'application/json', apikey:cle, authorization:'Bearer ' + session.access_token}, body:JSON.stringify({prompt})});
+    r = await fetch(`${url}/functions/v1/${nom}`, {method:'POST', signal, headers:{'content-type':'application/json', apikey:cle, authorization:'Bearer ' + session.access_token}, body:JSON.stringify(corps)});
     j = await r.json();
   } catch { throw {code:signal?.aborted ? 'cancelled' : 'reseau'}; }
   if (!r.ok) throw {code:j?.code || (r.status === 401 ? 'session_expired' : 'erreur')};
-  return j.resultat;
-}};
+  return j;
+}
+const sample = {json:async (prompt, {signal} = {}) => (await fonction('redaction', {prompt}, signal)).resultat};
+const rpc = async n => { const {data, error} = await sb.rpc(n); if (error) throw error; return data; };
+const messagerie = {
+  etat:() => rpc('ma_messagerie'), oublier:() => rpc('oublier_messagerie'),
+  connecter:x => fonction('mail', {action:'connecter', ...x}),
+  envoyer:async x => { try { return await fonction('mail', {action:'envoyer', ...x}); } finally { await relire('mails').catch(() => {}); } }
+};
 const downloads = {save:async ({filename, data}) => {
   const a = document.createElement('a'), u = URL.createObjectURL(data instanceof Blob ? data : new Blob([data]));
   a.href = u; a.download = filename; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 30000);
@@ -140,6 +147,7 @@ async function ouvrir() {
   if (lance) return; lance = true;
   window.MODELE = modele.data;
   window.Compte = {
+    messagerie,
     email:session.user.email.replace(INTERNE, ''), changer:() => { location.hash = ''; nouveauMdp(); },
     sortir:async () => { await sb.auth.signOut({scope:'local'}); },
     sauvegarde:async () => { const documents = []; for (const c of COLS) for (const d of await lireCol(c)) documents.push({collection:c, id:d.id, data:d.data}); return JSON.stringify({date:new Date().toISOString(), documents}); }
