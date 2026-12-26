@@ -6,6 +6,7 @@ Application de gestion : tableau de bord, entreprises à contacter, mails, clien
 - `supabase/migrations/` : la base et ses règles d'accès. Seuls les comptes inscrits dans `private.membres` lisent ou modifient les données.
 - `supabase/functions/redaction/` : la rédaction par l'IA. La clé Anthropic est dans les secrets Supabase (`ANTHROPIC_API_KEY`).
 - `supabase/functions/mail/` : la connexion de la messagerie et l'envoi d'un mail validé, un par un, par SMTP (port 465, n'importe quel fournisseur). Le mot de passe est saisi dans « Mon profil », chiffré dans Vault, et n'est jamais relu par le site.
+- `supabase/functions/verification/` : le contrôle automatique des entreprises (registre officiel et BODACC), lancé chaque nuit par `pg_cron`. À déployer sans vérification JWT : la fonction contrôle elle-même un jeton gardé dans Vault.
 
 Aucune donnée de prospect ou de client, aucun modèle de contrat et aucune clé secrète ne doit entrer dans ce dépôt. `docs/config.js` ne contient que l'adresse du projet et la clé publique.
 

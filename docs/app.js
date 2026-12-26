@@ -428,7 +428,7 @@ function vueTableau() {
   <div class="cartes2"><section class="carte pile"><h2>À faire</h2>${taches.length ? `<ul class="taches">${taches.map(t => `<li>${t}</li>`).join('')}</ul>` : '<p class="mut">Rien d’urgent. C’est le bon moment pour contacter de nouvelles entreprises.</p>'}</section>
   <div class="pile"><section class="carte pile"><div class="sect"><h2>Contacts par semaine</h2><small>${tot} en 8 semaines</small></div><ol class="colonnes" aria-label="Contacts par semaine">${sem.map((x, i) => `<li tabindex="0" title="Semaine du ${esc(court(x.d))} : ${x.n} contact${x.n > 1 ? 's' : ''}"><b>${x.n || ''}</b><i style="height:${x.n / mx * 100}%"></i><small>${i === 7 ? 'Cette sem.' : esc(court(x.d))}</small></li>`).join('')}</ol></section>
   <section class="carte pile"><h2>Où en est ta prospection</h2><ol class="parcours">${P.map(([t, x], i) => `<li><span>${t}</span><b>${x.toLocaleString('fr-FR')}</b><span class="fond"><i style="width:${V.length ? (x ? Math.max(1, x / V.length * 100) : 0) : 0}%"></i></span></li>`).join('')}</ol></section>
-  <section class="carte pile"><h2>Contrats</h2><dl><dt>Signés</dt><dd>${signes.length}${signes.length ? `, soit ${somme(signes, 'prix')} et ${somme(signes, 'maint')} par mois` : ''}</dd><dt>En attente de signature</dt><dd>${att.length}${att.length ? `, soit ${somme(att, 'prix')}` : ''}</dd><dt>Clients suivis</dt><dd>${st.clients.size}</dd></dl></section></div></div></div>`;
+  <section class="carte pile"><h2>Contrats</h2><dl><dt>Signés</dt><dd>${signes.length}${signes.length ? `, soit ${somme(signes, 'prix')} et ${somme(signes, 'maint')} par mois` : ''}</dd><dt>En attente de signature</dt><dd>${att.length}${att.length ? `, soit ${somme(att, 'prix')}` : ''}</dd><dt>Clients suivis</dt><dd>${st.clients.size}</dd></dl></section>${blocVerif()}</div></div></div>`;
 }
 
 /* ---------- clients ---------- */
@@ -683,24 +683,17 @@ async function photo(t) {
     ecrire('reglages/profil', {photo:c.toDataURL('image/jpeg', .85)}); rendre(1);
   } catch { toast('Cette image ne s’ouvre pas. Choisis un JPG ou un PNG'); }
 }
-const VERIF = ['etat','motif','source','sourceUrl','verifie','registre','siren','prio','prioAvant'];
-async function verification(t) { // reporte une vérification dans la liste, sans toucher au suivi
-  const f = t.files[0]; t.value = ''; if (!f) return;
-  let l; try { l = JSON.parse(await f.text()).entreprises; } catch {}
-  if (!Array.isArray(l) || !l.length || !l.every(x => x?.id && ['Confirmée','Incertaine','À écarter'].includes(x.etat) && ['A','B','C','E'].includes(x.prio))) return toast('Ce fichier n’est pas une vérification des entreprises');
-  const v = new Map(l.map(x => [x.id, x])); let n = 0;
-  for (const [id, d] of st.base) {
-    const rows = d.rows.map(r => { const x = v.get(r.id); if (!x) return r; n++; return {...r, ...Object.fromEntries(VERIF.filter(k => typeof x[k] === 'string').map(k => [k, x[k]]))}; });
-    ecrire('base/' + id, {rows});
-  }
-  compiler(); rendre(1);
-  toast(await toutEnvoye() ? `${n} entreprises mises à jour, ${l.filter(x => x.etat === 'À écarter').length} écartées` : 'La mise à jour n’est pas encore enregistrée. Vérifie ta connexion');
+function blocVerif() { // la base se vérifie seule chaque nuit, voir supabase/functions/verification
+  const le = entreprises.reduce((a, p) => p.verifie > a ? p.verifie : a, ''), d = new Date(); d.setDate(d.getDate() - 7);
+  const l = entreprises.filter(p => !p.x && p.change >= jour(d)).sort((a, b) => b.change.localeCompare(a.change));
+  return `<section class="carte pile"><div class="sect"><h2>Vérification automatique</h2>${le ? `<small>Dernier contrôle le ${esc(long(le))}</small>` : ''}</div><p>Les entreprises retrouvées au registre sont recontrôlées chaque semaine. Celles qui ferment, passent en liquidation ou refusent la prospection sont écartées toutes seules.</p>
+  ${l.length ? `<ul class="taches">${l.slice(0, 8).map(p => `<li><button data-a="ouvrir" data-id="${p.id}"><b>${esc(p.nom)}</b><small>${esc(p.motif)}</small></button></li>`).join('')}</ul>` : '<p class="mut">Aucun changement ces 7 derniers jours.</p>'}</section>`;
 }
 function vueInfos() {
   const m = {...DEF, ...st.reglages.get('moi')};
   return `<div class="page"><section class="tete moi">${avatar()}<div><h1>${esc(nomMoi())}</h1><p>${esc(m.marque)}</p><small>Identifiant : ${esc(window.Compte.email)}</small></div><div class="rang pousse"><label class="bt clair">Choisir une photo<input class="cache" type="file" accept="image/*" data-a="photo"></label>${profil().photo ? '<button class="nu" data-a="sansPhoto">Retirer</button>' : ''}</div></section>
   <section class="carte pile" id="boite"><h2>Ma messagerie</h2>${vueBoite()}</section>
-  <h2>Mes informations</h2><p>Elles se placent toutes seules dans tes mails et dans chaque nouveau devis et contrat. Les documents déjà envoyés ne changent pas.</p>${INFOS.map(([t, cs]) => `<section class="carte pile"><h2>${esc(t)}</h2><div class="g3">${cs.map(([k, l]) => champ('reglages/moi', k, l, m[k])).join('')}</div></section>`).join('')}<section class="carte pile"><h2>Vérification des entreprises</h2><p>${(v => v ? `Liste vérifiée le ${esc(long(v))}.` : 'La liste n’a pas encore été revérifiée.')(entreprises.reduce((a, p) => p.etat && p.verifie > a ? p.verifie : a, ''))} Choisis un fichier de vérification pour écarter les entreprises fermées ou en liquidation. Ton suivi et tes notes ne changent pas.</p><div><label class="bt choisir">Choisir le fichier<input class="cache" type="file" accept=".json,application/json" data-a="verif"></label></div></section><section class="carte pile"><h2>Mon compte</h2><p>Connecté avec ${esc(window.Compte.email)}. La sauvegarde contient toutes tes entreprises, tes clients, tes mails et tes contrats : garde ce fichier dans un endroit privé.</p><div class="rang"><button data-a="sauvegarde">Télécharger une sauvegarde</button><button data-a="motdepasse">Changer de mot de passe</button><button data-a="sortir">Se déconnecter</button></div></section></div>`;
+  <h2>Mes informations</h2><p>Elles se placent toutes seules dans tes mails et dans chaque nouveau devis et contrat. Les documents déjà envoyés ne changent pas.</p>${INFOS.map(([t, cs]) => `<section class="carte pile"><h2>${esc(t)}</h2><div class="g3">${cs.map(([k, l]) => champ('reglages/moi', k, l, m[k])).join('')}</div></section>`).join('')}<section class="carte pile"><h2>Mon compte</h2><p>Connecté avec ${esc(window.Compte.email)}. La sauvegarde contient toutes tes entreprises, tes clients, tes mails et tes contrats : garde ce fichier dans un endroit privé.</p><div class="rang"><button data-a="sauvegarde">Télécharger une sauvegarde</button><button data-a="motdepasse">Changer de mot de passe</button><button data-a="sortir">Se déconnecter</button></div></section></div>`;
 }
 
 /* ---------- actions ---------- */
@@ -763,7 +756,6 @@ document.addEventListener('input', e => {
 document.addEventListener('change', e => {
   const t = e.target; if (!pret) return;
   if (t.dataset.a === 'photo') return photo(t);
-  if (t.dataset.a === 'verif') return verification(t);
   if (t.dataset.multi) { const l = [...document.querySelectorAll(`[data-multi][data-k="${t.dataset.k}"]:checked`)].map(x => x.value); ecrire(t.dataset.multi, {f:{[t.dataset.k]:l}}); return rendre(); }
   if (t.dataset.f && t.dataset.f !== 'q') { ui[t.dataset.f] = t.value; if (t.dataset.f !== 'cl') { ui.page = 0; if (t.dataset.f !== 'tri') ui.choix = []; } return rendre(1); }
   if (t.dataset.doc && t.dataset.k) { sauver(t); return t.tagName === 'SELECT' ? rendre(1) : (sale = true, vif()); }
