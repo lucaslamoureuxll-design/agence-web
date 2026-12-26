@@ -187,6 +187,7 @@ const opt = (l, v, tous) => (tous != null ? `<option value="">${tous}</option>` 
 
 /* ---------- entreprises ---------- */
 const ecartee = p => p.prio === 'E', stop = p => ecartee(p) || p.s.r === 'Ne plus contacter' || p.s.r === 'Refus';
+const nouvelle = p => { const d = new Date(); d.setDate(d.getDate() - 30); return p.ajoutee >= jour(d); }; // ajoutée automatiquement depuis moins de 30 jours
 const vu = p => !!p.s.c?.length;
 const SUIVI = {
   '': ['Toutes', p => !ecartee(p)],
@@ -208,7 +209,7 @@ const IC = {
 const ic = k => `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[k]}</svg>`;
 function filtrees() {
   const q = norm(ui.q).split(/\s+/).filter(Boolean);
-  let l = entreprises.filter(p => (ui.liste === 'X' ? !!p.x : !p.x && (ui.liste === 'I' ? !ecartee(p) && p.etat === 'Incertaine' : ui.liste ? p.prio === ui.liste : !ecartee(p))) && (!ui.metier || p.metier === ui.metier) && (!ui.commune || p.commune === ui.commune)
+  let l = entreprises.filter(p => (ui.liste === 'X' ? !!p.x : !p.x && (ui.liste === 'I' ? !ecartee(p) && p.etat === 'Incertaine' : ui.liste === 'N' ? !ecartee(p) && nouvelle(p) : ui.liste ? p.prio === ui.liste : !ecartee(p))) && (!ui.metier || p.metier === ui.metier) && (!ui.commune || p.commune === ui.commune)
     && (!ui.web || (ui.web === 'email' ? !!p.email : p.web === ui.web)) && (!ui.suivi || ui.liste === 'X' || SUIVI[ui.suivi][1](p))
     && (!q.length || (t => q.every(m => t.includes(m)))(norm([p.nom, p.metier, p.commune, p.tel, String(p.tel ?? '').replace(/\s/g, ''), p.email, p.site, p.s.n].join(' ')))));
   if (ui.tri === 'km') l = [...l].sort((a, b) => (a.km ?? 99) - (b.km ?? 99));
@@ -227,7 +228,7 @@ function vueEnt() {
   ${corb ? '<p>Elles n’apparaissent plus nulle part ailleurs. Remets-les dans la liste quand tu veux, avec leur suivi et tes notes.</p>' : `<div class="etapes" role="group" aria-label="Filtrer par suivi">${Object.entries(SUIVI).map(([k, [t, f]]) => `<button data-a="suivi" data-v="${k}" id="s-${k || 'tout'}" aria-pressed="${ui.suivi === k}"><b>${V.filter(f).length}</b><span>${t}</span></button>`).join('')}</div>`}
   <div class="barre"><label class="cherche"><span class="cache">Rechercher</span>${ic('loupe')}<input id="f-q" type="search" data-f="q" value="${esc(ui.q)}" placeholder="Nom, métier, commune, téléphone"></label>
   <button class="mob" data-a="filtres" aria-expanded="${!!ui.filtres}">Filtres${nf ? ` (${nf})` : ''}</button>
-  <div class="filtres${ui.filtres ? ' on' : ''}"><label><span class="cache">Liste</span><select id="f-liste" data-f="liste">${opt([['A','Priorité A'],['B','Priorité B'],['C','Priorité C'],['E','Écartées'],['I','Statut incertain'],['X',`Supprimées (${nx})`]], ui.liste, 'Toutes les priorités')}</select></label>
+  <div class="filtres${ui.filtres ? ' on' : ''}"><label><span class="cache">Liste</span><select id="f-liste" data-f="liste">${opt([['A','Priorité A'],['B','Priorité B'],['C','Priorité C'],['E','Écartées'],['I','Statut incertain'],['N','Nouvelles'],['X',`Supprimées (${nx})`]], ui.liste, 'Toutes les priorités')}</select></label>
   <label><span class="cache">Métier</span><select id="f-metier" data-f="metier">${opt(uniq('metier'), ui.metier, 'Tous les métiers')}</select></label>
   <label><span class="cache">Commune</span><select id="f-commune" data-f="commune">${opt(uniq('commune'), ui.commune, 'Toutes les communes')}</select></label>
   <label><span class="cache">Site ou e-mail</span><select id="f-web" data-f="web">${opt([['email','Avec un e-mail'], ...uniq('web').map(x => [x, x])], ui.web, 'Tous les sites')}</select></label></div></div>
@@ -244,7 +245,7 @@ const caseContact = p => stop(p) && !vu(p) ? `<span class="mut">${ecartee(p) ? e
 const selRep = (p, pre) => ecartee(p) ? '' : `<select class="rp" data-r="${esc(p.s.r || '')}" id="${pre}-${p.id}" data-a="rep" data-id="${p.id}" aria-label="Réponse : ${esc(p.nom)}">${opt(REP, p.s.r, vu(p) ? 'Pas de réponse' : 'Réponse')}</select>`;
 function ligne(p, on) {
   return `<li class="${stop(p) ? 'gris' : ''}${on ? ' on' : ''}"><input type="checkbox" class="sel" id="x-${p.id}" data-a="choisir" data-id="${p.id}"${on ? ' checked' : ''} aria-label="Sélectionner ${esc(p.nom)}">
-  <div class="c1"><button class="nom" data-a="ouvrir" data-id="${p.id}" id="o-${p.id}">${esc(p.nom)}</button><small>${esc(p.metier)}</small><small>${esc(p.commune)}${p.km != null ? `, ${String(p.km).replace('.', ',')} km` : ''}</small>${!ecartee(p) && p.etat === 'Incertaine' ? '<span class="puce">Statut incertain</span>' : ''}</div>
+  <div class="c1"><button class="nom" data-a="ouvrir" data-id="${p.id}" id="o-${p.id}">${esc(p.nom)}</button><small>${esc(p.metier)}</small><small>${esc(p.commune)}${p.km != null ? `, ${String(p.km).replace('.', ',')} km` : ''}</small>${!ecartee(p) && p.etat === 'Incertaine' ? '<span class="puce">Statut incertain</span>' : ''}${!ecartee(p) && nouvelle(p) ? '<span class="puce">Nouvelle</span>' : ''}</div>
   <div class="c2">${esc(p.tel || 'Pas de téléphone')}<small title="${esc(p.email || '')}">${esc(p.email || 'Pas d’e-mail')}</small></div><div class="c3"><span class="puce">${esc(p.web || 'Site inconnu')}</span><small>${lienSite(p.site)}</small></div>
   ${p.x ? `<div class="c4"><small>Supprimée le ${esc(court(p.x))}</small></div><div class="c5"><button data-a="remettre1" data-id="${p.id}">Remettre</button></div>` : `<div class="c4">${caseContact(p)}</div><div class="c5">${selRep(p, 'r')}</div><button class="icone" data-a="jeter1" data-id="${p.id}" aria-label="Supprimer ${esc(p.nom)} de la liste" title="Supprimer de la liste">${ic('poub')}</button>`}</li>`;
 }
@@ -262,7 +263,7 @@ function vueFiche() {
   <div class="g2"><label>Réponse${selRep(p, 'fr')}</label>${champ(d, 'rl', 'À relancer le', p.s.rl, 'd')}${champ(d, 'n', 'Notes', p.s.n, 'L5')}</div>`}
   ${!ecartee(p) && p.etat === 'Incertaine' ? `<p class="note"><b>Statut incertain.</b> ${esc(p.motif || 'Vérifie que l’entreprise existe toujours avant de la contacter')}.${lienSource(p)}</p>` : ''}
   <h3>Coordonnées</h3><div class="g2">${champ(d, 'tel', 'Téléphone', p.tel)}${champ(d, 'email', 'E-mail', p.email)}${champ(d, 'site', 'Site ou page', p.site, 'l')}</div>
-  <dl>${[['Adresse', [p.adresse, p.commune].filter(Boolean).join(', ')], ['Présence web', p.web], ['Constat', p.constat], ['Registre officiel', p.registre], ['Dernière vérification', p.verifie && p.etat ? `${p.etat}, le ${long(p.verifie)}` : ''], ['Constat du registre', p.motif], ['SIREN', p.siren], ['Fiabilité de la fiche', p.fiab]].filter(x => x[1]).map(([a, b]) => `<dt>${a}</dt><dd>${esc(b)}</dd>`).join('')}${p.motif && /^https:\/\//.test(p.sourceUrl || '') ? `<dt>Source</dt><dd><a href="${esc(p.sourceUrl)}" target="_blank" rel="noopener">${esc(p.source || 'Voir')}</a></dd>` : ''}${p.site ? `<dt>Ouvrir le site</dt><dd>${lienSite(p.site)}</dd>` : ''}</dl>
+  <dl>${[['Adresse', [p.adresse, p.commune].filter(Boolean).join(', ')], ['Présence web', p.web], ['Constat', p.constat], ['Registre officiel', p.registre], ['Dernière vérification', p.verifie && p.etat ? `${p.etat}, le ${long(p.verifie)}` : ''], ['Constat du registre', p.motif], ['SIREN', p.siren], ['Fiabilité de la fiche', p.fiab]].filter(x => x[1]).map(([a, b]) => `<dt>${a}</dt><dd>${esc(b)}</dd>`).join('')}${p.motif && /^https:\/\//.test(p.sourceUrl || '') ? `<dt>Source</dt><dd><a href="${esc(p.sourceUrl)}" target="_blank" rel="noopener">${esc(p.source || 'Voir')}</a></dd>` : ''}${p.site ? `<dt>Ouvrir le site</dt><dd>${lienSite(p.site)}</dd>` : ''}${!p.tel && !p.email && !stop(p) ? `<dt>Coordonnées</dt><dd><a href="https://www.google.com/search?q=${encodeURIComponent([p.nom, p.commune, 'téléphone'].filter(Boolean).join(' '))}" target="_blank" rel="noopener">Les chercher sur Google</a></dd>` : ''}</dl>
   <div>${p.x ? `<button data-a="remettre1" data-id="${p.id}">Remettre dans la liste</button>` : `<button class="dang" data-a="jeter1" data-id="${p.id}">${ic('poub')} Supprimer de la liste</button>`}</div></div>`;
 }
 function jeter(ids, x) {
@@ -428,7 +429,7 @@ function vueTableau() {
   <div class="cartes2"><section class="carte pile"><h2>À faire</h2>${taches.length ? `<ul class="taches">${taches.map(t => `<li>${t}</li>`).join('')}</ul>` : '<p class="mut">Rien d’urgent. C’est le bon moment pour contacter de nouvelles entreprises.</p>'}</section>
   <div class="pile"><section class="carte pile"><div class="sect"><h2>Contacts par semaine</h2><small>${tot} en 8 semaines</small></div><ol class="colonnes" aria-label="Contacts par semaine">${sem.map((x, i) => `<li tabindex="0" title="Semaine du ${esc(court(x.d))} : ${x.n} contact${x.n > 1 ? 's' : ''}"><b>${x.n || ''}</b><i style="height:${x.n / mx * 100}%"></i><small>${i === 7 ? 'Cette sem.' : esc(court(x.d))}</small></li>`).join('')}</ol></section>
   <section class="carte pile"><h2>Où en est ta prospection</h2><ol class="parcours">${P.map(([t, x], i) => `<li><span>${t}</span><b>${x.toLocaleString('fr-FR')}</b><span class="fond"><i style="width:${V.length ? (x ? Math.max(1, x / V.length * 100) : 0) : 0}%"></i></span></li>`).join('')}</ol></section>
-  <section class="carte pile"><h2>Contrats</h2><dl><dt>Signés</dt><dd>${signes.length}${signes.length ? `, soit ${somme(signes, 'prix')} et ${somme(signes, 'maint')} par mois` : ''}</dd><dt>En attente de signature</dt><dd>${att.length}${att.length ? `, soit ${somme(att, 'prix')}` : ''}</dd><dt>Clients suivis</dt><dd>${st.clients.size}</dd></dl></section>${blocVerif()}</div></div></div>`;
+  <section class="carte pile"><h2>Contrats</h2><dl><dt>Signés</dt><dd>${signes.length}${signes.length ? `, soit ${somme(signes, 'prix')} et ${somme(signes, 'maint')} par mois` : ''}</dd><dt>En attente de signature</dt><dd>${att.length}${att.length ? `, soit ${somme(att, 'prix')}` : ''}</dd><dt>Clients suivis</dt><dd>${st.clients.size}</dd></dl></section>${blocNouvelles()}${blocVerif()}</div></div></div>`;
 }
 
 /* ---------- clients ---------- */
@@ -689,6 +690,11 @@ function blocVerif() { // la base se vérifie seule chaque nuit, voir supabase/f
   return `<section class="carte pile"><div class="sect"><h2>Vérification automatique</h2>${le ? `<small>Dernier contrôle le ${esc(long(le))}</small>` : ''}</div><p>Les entreprises retrouvées au registre sont recontrôlées chaque semaine. Celles qui ferment, passent en liquidation ou refusent la prospection sont écartées toutes seules.</p>
   ${l.length ? `<ul class="taches">${l.slice(0, 8).map(p => `<li><button data-a="ouvrir" data-id="${p.id}"><b>${esc(p.nom)}</b><small>${esc(p.motif)}</small></button></li>`).join('')}</ul>` : '<p class="mut">Aucun changement ces 7 derniers jours.</p>'}</section>`;
 }
+function blocNouvelles() { // ajoutées seules chaque semaine, voir supabase/functions/decouverte
+  const l = vivantes().filter(p => !ecartee(p) && nouvelle(p)).sort((a, b) => b.ajoutee.localeCompare(a.ajoutee));
+  return `<section class="carte pile"><div class="sect"><h2>Nouvelles entreprises</h2><small>${l.length} en 30 jours</small></div><p>Celles qui se créent à moins de 15 km de Saint-Lô s’ajoutent toutes seules, sauf si elles refusent la prospection.</p>
+  ${l.length ? `<ul class="taches">${l.slice(0, 5).map(p => `<li><button data-a="ouvrir" data-id="${p.id}"><b>${esc(p.nom)}</b><small>${esc([p.metier, p.commune].filter(Boolean).join(', '))}</small></button></li>`).join('')}${l.length > 5 ? '<li><button data-a="allerNouvelles"><b>Voir toutes les nouvelles</b><small>Dans la liste des entreprises</small></button></li>' : ''}</ul>` : ''}</section>`;
+}
 function vueInfos() {
   const m = {...DEF, ...st.reglages.get('moi')};
   return `<div class="page"><section class="tete moi">${avatar()}<div><h1>${esc(nomMoi())}</h1><p>${esc(m.marque)}</p><small>Identifiant : ${esc(window.Compte.email)}</small></div><div class="rang pousse"><label class="bt clair">Choisir une photo<input class="cache" type="file" accept="image/*" data-a="photo"></label>${profil().photo ? '<button class="nu" data-a="sansPhoto">Retirer</button>' : ''}</div></section>
@@ -711,6 +717,7 @@ const A = {
   sortir: async () => { if (await toutEnvoye()) window.Compte.sortir(); else toast('Une saisie n’est pas encore enregistrée. Vérifie ta connexion'); },
   ...AM,
   suivi: b => { ui.suivi = b.dataset.v; ui.page = 0; ui.choix = []; if (ui.suivi === 'relance') ui.tri = 'relance'; },
+  allerNouvelles: () => { Object.assign(ui, {q:'', liste:'N', metier:'', commune:'', web:'', suivi:'', page:0, choix:[]}); location.hash = 'entreprises'; },
   raz: () => Object.assign(ui, {q:'', liste:'', metier:'', commune:'', web:'', suivi:'', page:0, choix:[]}),
   metier: b => { ui.metier = b.dataset.v; ui.page = 0; setTimeout(() => $('.barre').scrollIntoView(), 0); },
   page: b => { ui.page += +b.dataset.v; setTimeout(() => $('.barre').scrollIntoView(), 0); },
