@@ -8,6 +8,7 @@ Application de gestion : tableau de bord, entreprises à contacter, mails, clien
 - `supabase/functions/mail/` : la connexion de la messagerie et l'envoi d'un mail validé, un par un, par SMTP (port 465, n'importe quel fournisseur). Le mot de passe est saisi dans « Mon profil », chiffré dans Vault, et n'est jamais relu par le site.
 - `supabase/functions/verification/` : le contrôle automatique des entreprises (registre officiel et BODACC), lancé chaque nuit par `pg_cron`. À déployer sans vérification JWT : la fonction contrôle elle-même un jeton gardé dans Vault.
 - `supabase/functions/decouverte/` : l'ajout automatique des entreprises qui se créent à moins de 15 km de Saint-Lô, un lot d'activités par nuit. À déployer sans vérification JWT, comme la précédente.
+- `docs/formulaire.js` : le formulaire client en PDF à remplir, et la lecture des réponses (pdf-lib, licence MIT, dans `docs/vendor/`).
 
 Aucune donnée de prospect ou de client, aucun modèle de contrat et aucune clé secrète ne doit entrer dans ce dépôt. `docs/config.js` ne contient que l'adresse du projet et la clé publique.
 

@@ -51,6 +51,7 @@ const FORM = [
   ['confirme','Le client confirme','plus',['Informations exactes, changements signalés','Droits sur les textes, photos et logos, et accord des personnes reconnaissables']],
   ['confirmePar','Nom et fonction'],['confirmeLe','Date']]]
 ];
+const FORM_NOTES = ['Ces informations figurent pour la plupart sur votre avis de situation Insee ou votre extrait Kbis. Elles servent aux mentions légales du site et à la facturation.', '', '', 'Vous pouvez laisser cette partie sans réponse si vous me laissez libre sur le design.', 'Envoyez les fichiers dans leur meilleure qualité, par un lien de partage ou par e-mail.'];
 const CHAMPS = Object.fromEntries(FORM.flatMap(s => s[1]).map(c => [c[0], c]));
 
 /* ---------- mes informations ---------- */
@@ -460,12 +461,12 @@ function cocher(cid, ids) { const d = fait('projet-' + cid), n = ids.filter(i =>
 function vueClient(id) {
   const c = st.clients.get(id);
   if (!c) return '<div class="page"><div class="vide"><h2>Fiche introuvable</h2><a class="bt" href="#clients">Voir les clients</a></div></div>';
-  const T = {fiche:'Informations', contrat:'Devis et contrat', projet:'Checklist du projet', maintenance:'Maintenance'};
+  const T = {fiche:'Informations', contrat:'Devis et contrat', formulaire:'Formulaire', projet:'Checklist du projet', maintenance:'Maintenance'};
   const a = avance(id);
   return `<div class="page"><section class="tete"><a href="#clients">Tous les clients</a><h1>${esc(nomC(c))}</h1><p>${esc([c.f?.tel, c.f?.email].filter(Boolean).join('   '))}</p>${frise(id)}
   ${a.suite ? `<div class="suite rang"><div><small>Prochaine étape</small>${esc(a.suite.t)}</div><button class="clair pousse" data-a="suivante" data-id="${id}" data-v="${a.suite.id}">${ic('ok')} Marquer comme faite</button></div>` : ''}</section>
   <div class="onglets" role="tablist">${Object.entries(T).map(([k, t]) => `<button role="tab" id="t-${k}" data-a="onglet" data-v="${k}" aria-selected="${ui.onglet === k}">${t}</button>`).join('')}</div>
-  ${ui.onglet === 'contrat' ? ongletContrat(id, c) : ui.onglet === 'projet' ? liste('projet', 'projet-' + id) : ui.onglet === 'maintenance' ? anneeSel() + grille('maintenance', `maintenance-${id}-${ui.annee}`) : ongletFiche(id, c)}</div>`;
+  ${ui.onglet === 'contrat' ? ongletContrat(id, c) : ui.onglet === 'formulaire' ? ongletFormulaire(id) : ui.onglet === 'projet' ? liste('projet', 'projet-' + id) : ui.onglet === 'maintenance' ? anneeSel() + grille('maintenance', `maintenance-${id}-${ui.annee}`) : ongletFiche(id, c)}</div>`;
 }
 function champForm(id, f, [k, lab, type, ops, autre]) {
   const v = f[k], n = `f-${k}`;
@@ -474,12 +475,56 @@ function champForm(id, f, [k, lab, type, ops, autre]) {
   return champ('clients/' + id, 'f.' + k, lab + (k === 'siret' && st.clients.get(id).siren ? ` (commence par ${st.clients.get(id).siren})` : ''), v, type === 'long' ? 'L' : '');
 }
 function ongletFiche(id, c) {
-  return `<div class="ia"><h2>Remplir la fiche avec l’IA</h2><p>Colle la réponse du client, son formulaire ou tes notes d’appel. L’IA complète seulement les cases vides.</p>${zoneIA(id, 'fiche', 'Remplir les cases vides')}<div class="rang"><button data-a="copieForm">Copier le formulaire à envoyer au client</button></div></div>
+  return `${sample ? `<div class="ia"><h2>Remplir la fiche avec l’IA</h2><p>Colle la réponse du client, son formulaire ou tes notes d’appel. L’IA complète seulement les cases vides.</p>${zoneIA(id, 'fiche', 'Remplir les cases vides')}</div>` : ''}
   <div class="pile">${FORM.map(([t, cs], i) => { const n = cs.filter(x => (c.f?.[x[0]] || '').length || c.f?.[x[0] + 'Autre']).length; return `<details class="carte" id="s${i}"${i === 0 ? ' open' : ''}><summary>${esc(t)} <small>${n} sur ${cs.length}</small></summary><div class="g2" style="padding-bottom:16px">${cs.map(x => champForm(id, c.f || {}, x)).join('')}</div></details>`; }).join('')}
   <details class="carte" id="s-n" open><summary>Mes notes privées</summary>${champ('clients/' + id, 'notes', 'Notes', c.notes, 'L5')}</details></div>
   <div><button class="dang" data-a="supClient" data-id="${id}" data-sur="Confirmer : fiche, contrats et checklists">Supprimer ce client</button></div>`;
 }
 const zoneIA = (id, mode, bt) => sample ? `<label>Texte à lire${mode === 'contrat' ? ' (facultatif, la fiche est déjà prise en compte)' : ''}<textarea id="colle" rows="5" data-colle="${id}">${esc(ui.colle[id])}</textarea></label><div class="rang"><button class="fort" data-a="ia" data-v="${mode}" data-id="${id}"${ia ? ' disabled' : ''}>${ia ? 'L’IA travaille…' : bt}</button>${ia ? '<button data-a="iaStop">Arrêter</button>' : ''}</div>` : '<p class="mut">L’IA n’est pas disponible dans cette vue. Tu peux tout remplir à la main.</p>';
+
+/* ---------- formulaire à envoyer au client ---------- */
+function formulaire(id) { // le modèle, avec ce que la fiche contient déjà
+  const c = st.clients.get(id), m = moi(), f = Object.fromEntries(Object.entries(c.f || {}).filter(([k, v]) => v?.length && !k.startsWith('confirme')));
+  if (f.dirigeant) f.publication ||= f.dirigeant;
+  const nom = c.f?.nom?.trim();
+  return {id, valeurs:f, sections:FORM.map(([t, cs]) => [t, cs.map(x => x[0] === 'siret' && !f.siret && c.siren ? [x[0], `SIRET (14 chiffres), commence par ${c.siren}`] : x[0] === 'confirme' ? [x[0], 'Votre confirmation', 'plus', ['Je confirme que ces informations sont exactes et je préviendrai en cas de changement.', 'Je confirme avoir les droits nécessaires sur les textes, photos et logos transmis, et l’accord des personnes reconnaissables sur les photos.']] : x)]), notes:FORM_NOTES, titre:`Formulaire client${nom ? `, ${nom}` : ''}`,
+    intro:['Ce formulaire rassemble les informations nécessaires à la création de votre site, à ses mentions légales et à votre facturation. J’ai déjà rempli ce que je connais : corrigez ce qui est faux et complétez le reste. Si une question ne vous concerne pas, écrivez « non concerné ».',
+      `Remplissez les cases dans ce fichier, enregistrez-le, puis renvoyez-le${m.email ? ` à ${m.email}` : '-moi'}. N’écrivez aucun mot de passe dans ce document. Nous conviendrons d’un moyen sécurisé si un accès est nécessaire.`],
+    fin:`Vos réponses servent uniquement à préparer le devis et le contrat, à créer et maintenir votre site, et à vous facturer. Elles sont conservées pendant notre relation commerciale, puis pendant les durées légales applicables. Vous pouvez demander à les consulter, à les corriger ou à les supprimer${m.email ? ` en écrivant à ${m.email}` : ''}, et adresser une réclamation à la CNIL (cnil.fr).`};
+}
+function ongletFormulaire(id) {
+  const F = formulaire(id), v = F.valeurs, T = F.sections.flatMap(s => s[1]).filter(x => !x[0].startsWith('confirme')), plein = T.filter(x => v[x[0]] || v[x[0] + 'Autre']).length;
+  const rep = ([k, , type, ops, autre]) => ops ? ops.map(o => `<span class="case">${(type === 'plus' ? v[k]?.includes(o) : v[k] === o) ? '☑' : '☐'} ${esc(o)}</span>`).join(' ') + (autre ? `<br>Autre : ${esc(v[k + 'Autre'])}` : '') : esc(v[k]).replace(/\n/g, '<br>');
+  return `<section class="carte pile"><h2>Le formulaire de ${esc(nomC(st.clients.get(id)))} est prêt</h2><p>${plein} réponse${plein > 1 ? 's' : ''} sur ${T.length} ${plein > 1 ? 'sont déjà remplies' : 'est déjà remplie'} avec sa fiche. Envoie-lui le PDF : il tape ses réponses dedans et te le renvoie.</p>
+  ${moi().email ? '' : '<p class="note r">Ajoute ton e-mail dans <a href="#infos">Mes informations</a> pour que le client sache où renvoyer le formulaire.</p>'}
+  <div class="rang"><button class="fort" data-a="formPdf" data-id="${id}">Télécharger le PDF à remplir</button><button data-a="copieForm" data-id="${id}">Copier en texte pour un e-mail</button></div></section>
+  <section class="carte pile"><h2>Il t’a répondu ?</h2><p>Choisis le PDF qu’il t’a renvoyé : ses réponses se rangent toutes seules dans sa fiche.</p><div class="rang"><label class="bt fort">Ajouter ses réponses<input class="cache" type="file" id="form-retour" accept="application/pdf,.pdf" data-a="formRetour" data-id="${id}"></label></div></section>
+  <div class="papier" tabindex="0" aria-label="Aperçu du formulaire"><h1>${esc(F.titre)}</h1>${F.intro.map(t => `<p>${esc(t)}</p>`).join('')}${F.sections.map(([t, cs], i) => `<h3>${i + 1}. ${esc(t)}</h3>${F.notes[i] ? `<p>${esc(F.notes[i])}</p>` : ''}<table>${cs.map(x => `<tr><td style="width:40%">${esc(x[1])}</td><td>${rep(x)}</td></tr>`).join('')}</table>`).join('')}<p>${esc(F.fin)}</p></div>`;
+}
+async function outilsForm() { if (!window.PDFLib) await script('vendor/pdf-lib.min.js'); if (!window.Formulaire) await script('formulaire.js'); }
+async function formPdf(id) {
+  toast('Préparation du formulaire…');
+  try {
+    await outilsForm(); const F = formulaire(id);
+    await downloads.save({filename:`${F.titre.replace(/[\\/:*?"<>|]/g, ' ')}.pdf`, data:await window.Formulaire.creer(F)});
+    toast('Formulaire enregistré. Envoie-le au client');
+  } catch (e) { toast(e?.code === 'declined' ? 'Téléchargement annulé' : 'Le formulaire n’a pas pu être créé. Réessaie'); }
+}
+// Le PDF remplace les signes hors alphabet latin par « ? » : une case que le client n’a pas touchée ne doit pas écraser la fiche.
+const fige = v => JSON.stringify(typeof v === 'string' ? [...v.normalize('NFC').replace(/\s+/g, ' ').trim()].map(c => /[ -ÿ€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ]/.test(c) ? c : '?').join('') : v);
+async function formRetour(t) {
+  const f = t.files[0], id = t.dataset.id; t.value = ''; if (!f) return;
+  try {
+    if (f.size > 2e7) throw new Error('vide');
+    await outilsForm(); const r = await window.Formulaire.lire(await f.arrayBuffer(), FORM), c = st.clients.get(id); if (!c) return;
+    if (r.id && r.id !== id) return toast(`Ce formulaire est celui ${st.clients.has(r.id) ? `de ${nomC(st.clients.get(r.id))}` : 'd’un autre client'}. Rien n’a été changé`);
+    const maj = Object.fromEntries(Object.entries(r.valeurs).filter(([k, v]) => fige(v) !== fige(c.f?.[k]))), n = Object.keys(maj).length;
+    if (!n) return toast('Aucune nouvelle réponse dans ce formulaire');
+    const av = Object.fromEntries(Object.keys(maj).map(k => [k, c.f?.[k] ?? (Array.isArray(maj[k]) ? [] : '')]));
+    ecrire('clients/' + id, {f:maj}); cocher(id, ['p12']); rendre(1);
+    toast(`${n} réponse${n > 1 ? 's' : ''} ajoutée${n > 1 ? 's' : ''} à la fiche`, () => ecrire('clients/' + id, {f:av}));
+  } catch { toast('Je ne peux pas lire de réponses dans ce fichier. Il faut le PDF rempli, pas une photo ni un scan'); }
+}
 
 /* ---------- contrat ---------- */
 const LIB = {'m.nom':'ton nom','m.siret':'ton SIRET','m.adresse':'ton adresse professionnelle','m.email':'ton e-mail','m.tel':'ton téléphone','c.nom':'nom du client','c.forme':'forme juridique','c.siret':'SIRET du client','c.adresse':'adresse du client','c.email':'e-mail du client','c.salaries':'nombre de salariés','v.rep':'représentant du client','v.prix':'prix de création','v.acompte':'acompte','v.solde':'solde'};
@@ -530,7 +575,7 @@ function creerContrat(id, v = {}) {
 function ongletContrat(id, c) {
   const l = contratsDe(id); if (!l.some(([k]) => k === ui.contrat)) ui.contrat = l[0]?.[0] || '';
   const d = st.contrats.get(ui.contrat), br = !d || d.statut === 'Brouillon', R = ui.remarques[ui.contrat];
-  let h = br ? `<div class="ia"><h2>${d ? 'Améliorer ce brouillon avec l’IA' : 'Générer le devis et contrat'}</h2><p>L’IA rédige le projet, les pages, les fonctions et ce qui n’est pas compris. Elle ne touche ni au prix ni aux clauses du contrat.</p>${zoneIA(id, 'contrat', d ? 'Réécrire avec l’IA' : 'Générer avec l’IA')}${d ? '' : `<div><button data-a="sansIA" data-id="${id}">Créer sans l’IA</button></div>`}</div>` : '';
+  let h = !sample ? (d ? '' : `<section class="carte pile"><h2>Générer le devis et contrat</h2><p>Le document se remplit tout seul à partir de ton modèle, de la fiche du client et de tes informations. Tu peux ensuite corriger chaque case.</p><div class="rang"><button class="fort" data-a="sansIA" data-id="${id}">Générer le devis et contrat</button></div></section>`) : br ? `<div class="ia"><h2>${d ? 'Améliorer ce brouillon avec l’IA' : 'Générer le devis et contrat'}</h2><p>L’IA rédige le projet, les pages, les fonctions et ce qui n’est pas compris. Elle ne touche ni au prix ni aux clauses du contrat.</p>${zoneIA(id, 'contrat', d ? 'Réécrire avec l’IA' : 'Générer avec l’IA')}${d ? '' : `<div><button data-a="sansIA" data-id="${id}">Créer sans l’IA</button></div>`}</div>` : '';
   if (!d) return h;
   const {html, manque} = papier(d), dc = 'contrats/' + ui.contrat, sal = nombre((d.fige?.c || c.f || {}).salaries);
   h += `<div class="rang">${l.length > 1 ? `<label class="rang">Document <select id="k-sel" data-a="choixContrat" class="court">${opt(l.map(([k, x]) => [k, `${x.numero} (${x.statut.toLowerCase()})`]), ui.contrat)}</select></label>` : `<h2>Devis et contrat ${esc(d.numero)}</h2>`}
@@ -736,7 +781,10 @@ const A = {
   sansIA: b => { creerContrat(b.dataset.id); }, ia: b => { lancerIA(b.dataset.v, b.dataset.id); }, iaStop: () => { ia?.abort(); },
   suivante: b => { const id = b.dataset.id, e = b.dataset.v; cocher(id, [e]); toast('Étape faite', () => ecrire('coches/projet-' + id, {done:{[e]:false}})); },
   etape: b => ecrire('coches/' + b.dataset.doc, {done:{[b.dataset.id]: b.checked ? jour() : false}}),
-  copieForm: () => { const m = moi(); const t = `Formulaire client\n\nBonjour,\n\nCes informations me servent à créer votre site, ses mentions légales et vos factures. Répondez sous chaque question. Si une question ne vous concerne pas, écrivez « non concerné ». N’écrivez aucun mot de passe.\n\n` + FORM.map(([s, cs], i) => `${i + 1}. ${s.toUpperCase()}\n\n` + cs.map(([, l, , o]) => `${l}${o ? ` (${o.join(' / ')})` : ''} :\n`).join('\n')).join('\n\n') + `\n\nVos réponses servent uniquement à préparer le devis et le contrat, à créer et maintenir votre site, et à vous facturer. Elles sont conservées pendant notre relation commerciale, puis pendant les durées légales applicables. Vous pouvez demander à les consulter, à les corriger ou à les supprimer${m.email ? ` en écrivant à ${m.email}` : ''}, et adresser une réclamation à la CNIL (cnil.fr).`;
+  formPdf: b => { formPdf(b.dataset.id); },
+  copieForm: b => {
+    const F = formulaire(b.dataset.id), v = F.valeurs, dit = k => [].concat(v[k] || [], v[k + 'Autre'] || []).join(', ');
+    const t = `${F.titre}\n\nBonjour,\n\n${F.intro[0]}\n\nRépondez sous chaque question, directement dans votre e-mail de réponse. N’écrivez aucun mot de passe.\n\n` + F.sections.map(([s, cs], i) => `${i + 1}. ${s.toUpperCase()}\n\n` + cs.map(([k, l, , o]) => `${l}${o ? ` (${o.join(' / ')})` : ''} : ${dit(k)}\n`).join('\n')).join('\n\n') + `\n\n${F.fin}`;
     navigator.clipboard.writeText(t).then(() => toast('Formulaire copié. Colle-le dans ton e-mail'), () => toast('La copie a été bloquée par le navigateur')); }
 };
 document.addEventListener('click', e => {
@@ -763,6 +811,7 @@ document.addEventListener('input', e => {
 document.addEventListener('change', e => {
   const t = e.target; if (!pret) return;
   if (t.dataset.a === 'photo') return photo(t);
+  if (t.dataset.a === 'formRetour') return formRetour(t);
   if (t.dataset.multi) { const l = [...document.querySelectorAll(`[data-multi][data-k="${t.dataset.k}"]:checked`)].map(x => x.value); ecrire(t.dataset.multi, {f:{[t.dataset.k]:l}}); return rendre(); }
   if (t.dataset.f && t.dataset.f !== 'q') { ui[t.dataset.f] = t.value; if (t.dataset.f !== 'cl') { ui.page = 0; if (t.dataset.f !== 'tri') ui.choix = []; } return rendre(1); }
   if (t.dataset.doc && t.dataset.k) { sauver(t); return t.tagName === 'SELECT' ? rendre(1) : (sale = true, vif()); }
