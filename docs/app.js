@@ -199,10 +199,12 @@ const SUIVI = {
   non: ['Refus', p => !ecartee(p) && ['Refus','Ne plus contacter'].includes(p.s.r)]
 };
 // Type de site : le choix fait dans la fiche, sinon le classement relu à la main, sinon le métier.
-const GROUPES = {V:['Site vitrine','Artisans, garages, commerces de bouche et restaurants : réalisations, tarifs, devis, contact.'], R:['Rendez-vous','Coiffure, beauté, toilettage, auto-école : un site vitrine avec prise de rendez-vous.'], C:['Boutiques','Commerces physiques : un site vitrine, ou un petit e-commerce avec peu de produits.'], D:['À voir','Ça dépend de l’entreprise : gîtes, agriculteurs, notaires et avocats, conseil. Elles ne sont pas dans tes cibles.'], H:['Hors cible','Haras, élevages, centres équestres, agences immobilières : souvent des actualités à publier ou des données à connecter.']};
+const GROUPES = {V:['Site vitrine','Artisans, garages, commerces de bouche et restaurants : réalisations, tarifs, devis, contact.'], R:['Rendez-vous','Coiffure, beauté, toilettage, auto-école : un site vitrine avec prise de rendez-vous.'], C:['Boutiques','Commerces physiques : un site vitrine, ou un petit e-commerce avec peu de produits.'], D:['À voir','Ça dépend de l’entreprise : gîtes, agriculteurs, notaires et avocats, conseil. Elles ne sont pas dans tes cibles.'], H:['Hors cible','Haras, élevages, centres équestres, agences immobilières : souvent des actualités à publier ou des données à connecter. Hébergements loués par Airbnb, Booking, Abritel ou Gîtes de France.']};
 const RANG = Object.keys(GROUPES);
 const PAR_METIER = {'Coiffure':'R', 'Beauté, bien-être':'R', 'Commerce de détail':'C', 'Hébergement touristique':'D', 'Agriculture, vente à la ferme':'D', 'Animaux':'D', 'Conseil, droit, immobilier':'D'};
-const groupe = p => p.s.g || p.groupe || (/\b(haras|ecuries?|equestre|hippique|elevage|chatterie)\b/.test(norm(p.nom)) ? 'H' : p.metier === 'Animaux' && /toilett|canin/.test(norm(p.nom)) ? 'R' : p.ajout ? 'V' : PAR_METIER[p.metier] || 'V');
+// Hébergements loués par une plateforme de réservation : hors cible.
+const PLATEFORME = /\b(airbnb|booking|abritel|vrbo|gites-de-france|clevacances|expedia|hotels)\.[a-z]/i;
+const groupe = p => p.s.g || p.groupe || (p.metier === 'Hébergement touristique' && PLATEFORME.test(p.site || '') ? 'H' : /\b(haras|ecuries?|equestre|hippique|elevage|chatterie)\b/.test(norm(p.nom)) ? 'H' : p.metier === 'Animaux' && /toilett|canin/.test(norm(p.nom)) ? 'R' : p.ajout ? 'V' : PAR_METIER[p.metier] || 'V');
 const suivie = p => vu(p) || !!p.s.r || !!p.s.rl; // une entreprise déjà suivie reste toujours visible
 const cible = p => 'VRC'.includes(groupe(p)) || suivie(p);
 const motifE = p => p.motif || (p.registre === 'Fermée' ? 'Semble fermée' : 'Refuse la prospection');
