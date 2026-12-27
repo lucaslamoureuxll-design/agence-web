@@ -61,7 +61,7 @@ const INFOS = [
  ['Mes délais, en jours ouvrés', [['jMaquette','Maquette, après le formulaire complet'],['jDev','Développement, après acompte et contenus'],['jLigne','Mise en ligne, après le solde']]],
  ['Technique', [['hebergeur','Hébergeur'],['soustraitants','Sous-traitants pour les données personnelles'],['sauvegarde','Fréquence des sauvegardes'],['retention','Conservation des sauvegardes, en jours']]]
 ];
-const DEF = {marque:'Scalyweb', maint:'150', heures:'2', jMaquette:'10', jDev:'15', jLigne:'2', hebergeur:'OVHcloud', soustraitants:'OVHcloud (France), hébergement', sauvegarde:'hebdomadaire', retention:'30'};
+const DEF = {marque:'Scalyweb', maint:'50', heures:'2', jMaquette:'10', jDev:'15', jLigne:'2', hebergeur:'OVHcloud', soustraitants:'OVHcloud (France), hébergement', sauvegarde:'hebdomadaire', retention:'30'};
 const EXCLUS = 'Rédaction des textes, prise de photos, création de logo, traduction, vente en ligne, espace client, publicité et tout élément absent de ce tableau';
 const DONNEES = 'Nom, e-mail, téléphone et message saisis dans le formulaire de contact, journaux techniques et adresses IP';
 const DEVIS = [
