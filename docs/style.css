@@ -145,6 +145,9 @@ p.suite{border-top:1px solid var(--line);padding-top:12px}
 .pli b,.pli small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pli b{font-weight:600}.pli [aria-current] small{color:inherit}
 .texte{white-space:pre-wrap;overflow-wrap:anywhere}.mail .texte.mut{font-size:14px;margin-top:4px}.retour{display:none!important;justify-self:start}
 .lier:has(option[value=autre]:checked) .gm,.lier:not(:has(option[value=autre]:checked)) .srv,.lier:not(:has(option[value="smtp.gmail.com"]:checked)) .gm{display:none}
+.cache{-webkit-text-security:disc}.lier:has(#b-v:checked) .cache{-webkit-text-security:none}
+.voir{display:flex!important;align-items:center;gap:10px;font-weight:400}.voir input{width:20px;height:20px;min-height:0;flex:none}.gm ol{margin:6px 0 0;padding-left:20px}.gm li{margin:4px 0}
+.pb{border:1px solid var(--trait,#a9cdb4);border-radius:14px;padding:12px 14px;margin:0}.pb legend{font-weight:600;padding:0 6px}.pb small{display:block;margin-top:8px}
 
 /* tableau de bord */
 .tuiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}

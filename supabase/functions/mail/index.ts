@@ -18,6 +18,23 @@ const transport = (host: string, user: string, pass: string) =>
     host, port: 465, secure: true, auth: { user, pass },
     connectionTimeout: 15_000, greetingTimeout: 15_000, socketTimeout: 30_000,
   });
+// Un mot de passe copié depuis une page web contient souvent des espaces ou des caractères invisibles.
+const INVISIBLES = /[\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff]/g;
+const nettoyer = (mdp: string, serveur: string) => {
+  const m = mdp.replace(INVISIBLES, "").trim();
+  return serveur === "smtp.gmail.com" ? m.replace(/\s/g, "") : m;
+};
+// Traduit le refus du serveur. Seuls les codes sont journalisés, jamais l'adresse ni le mot de passe.
+const motif = (e: unknown) => {
+  const { code, responseCode, response } = e as { code?: string; responseCode?: number; response?: string };
+  const detail = /\b[45]\.\d{1,3}\.\d{1,3}\b/.exec(response ?? "")?.[0] ?? "";
+  console.error("refus", code, responseCode ?? "", detail);
+  if (code !== "EAUTH") return "serveur";
+  if (detail === "5.7.9") return "mdp_application";
+  if (detail === "5.7.14") return "navigateur";
+  if (responseCode && responseCode < 500) return "attendre";
+  return "identifiants";
+};
 const cleServeur = () =>
   Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") ?? "{}").default;
 
@@ -38,14 +55,13 @@ Deno.serve(async (req) => {
   const d = await req.json().catch(() => ({}));
 
   if (d.action === "connecter") {
-    const adresse = txt(d.adresse, 200), nom = txt(d.nom, 100).replace(/[\r\n]/g, " "), serveur = txt(d.serveur, 200).toLowerCase(), mdp = txt(d.mdp, 500), identifiant = txt(d.identifiant, 200) || adresse;
+    const adresse = txt(d.adresse, 200), nom = txt(d.nom, 100).replace(/[\r\n]/g, " "), serveur = txt(d.serveur, 200).toLowerCase(), mdp = nettoyer(txt(d.mdp, 500), serveur), identifiant = txt(d.identifiant, 200) || adresse;
     if (!ADRESSE.test(adresse) || !SERVEUR.test(serveur) || !mdp) return rep(400, { code: "demande" });
     const t = transport(serveur, identifiant, mdp);
     try {
       await t.verify();
     } catch (e) {
-      console.error("connexion", (e as { code?: string }).code);
-      return rep(422, { code: (e as { code?: string }).code === "EAUTH" ? "identifiants" : "serveur" });
+      return rep(422, { code: motif(e) });
     } finally {
       t.close();
     }

@@ -110,6 +110,7 @@ const rpc = async n => { const {data, error} = await sb.rpc(n); if (error) throw
 const messagerie = {
   etat:() => rpc('ma_messagerie'), oublier:() => rpc('oublier_messagerie'),
   connecter:x => fonction('mail', {action:'connecter', ...x}),
+  examiner:async site => (await fonction('examen', {sites:[site]})).resultats[0],
   envoyer:async x => { try { return await fonction('mail', {action:'envoyer', ...x}); } finally { await relire('mails').catch(() => {}); } }
 };
 const downloads = {save:async ({filename, data}) => {
