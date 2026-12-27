@@ -303,7 +303,7 @@ function repondre(id, r) {
 /* ---------- mails ---------- */
 const ADR = /^[^\s@,;:<>()"\\]+@([a-z0-9-]+\.)+[a-z]{2,}$/i;
 const mailPossible = p => !!p && !p.x && !stop(p) && ADR.test((p.email || '').trim().split(/[\s/;,]+/)[0]);
-const adresseDe = m => (m.a || '').trim() || (ent(m.p)?.email || '').trim().split(/[\s/;,]+/)[0]; // celle du mail, sinon celle de la fiche
+const adresseDe = m => (m.a ?? (ent(m.p)?.email || '').trim().split(/[\s/;,]+/)[0]).trim(); // celle de la fiche tant que le mail n'en a pas ; vide exprès, elle reste vide
 const envoyable = m => { const p = ent(m.p); return !!p && !p.x && !stop(p) && ADR.test(adresseDe(m)) && !m.averif && !!ui.boite && !ui.envoi; };
 const pret2 = id => brouillons().find(([, m]) => m.p === id)?.[0];
 // Par métier : qui cherche, pour quoi faire, trois apports concrets, un exemple de suivi et le bon moment pour appeler.
