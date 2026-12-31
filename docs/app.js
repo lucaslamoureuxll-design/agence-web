@@ -226,7 +226,8 @@ function filtrees() {
     && (!ui.web || (ui.web === 'email' ? !!p.email : p.web === ui.web)) && (!ui.suivi || ui.liste === 'X' || SUIVI[ui.suivi][1](p))
     && (!q.length || (t => q.every(m => t.includes(m)))(norm([p.nom, p.metier, p.commune, p.tel, String(p.tel ?? '').replace(/\s/g, ''), p.email, p.site, p.s.n].join(' ')))));
   if (!['E','X'].includes(ui.liste)) l = l.filter(dansGroupe);
-  if (ui.tri === 'prio') { const r = p => 'ABCE'.indexOf(p.prio) * 10 + RANG.indexOf(groupe(p)); l = [...l].sort((a, b) => r(a) - r(b)); }
+  if (ui.tri === 'prio') { const r = p => (vu(p) && !p.s.r ? 100 : 0) + 'ABCE'.indexOf(p.prio) * 10 + RANG.indexOf(groupe(p)); // à contacter d’abord, puis déjà contactées sans réponse
+    l = [...l].sort((a, b) => r(a) - r(b)); }
   if (ui.tri === 'km') l = [...l].sort((a, b) => (a.km ?? 99) - (b.km ?? 99));
   if (ui.tri === 'nom') l = [...l].sort((a, b) => a.nom.localeCompare(b.nom, 'fr'));
   if (ui.tri === 'relance') l = [...l].sort((a, b) => (a.s.rl || '9').localeCompare(b.s.rl || '9'));
