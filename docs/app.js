@@ -428,7 +428,7 @@ function preparer(ids) {
   for (const i of ids) {
     const p = ent(i); if (!mailPossible(p)) continue;
     const d = pret2(i); if (d) { deja++; id ||= d; continue; }
-    const k = nid() + n, f = problemes(p), r = redige(p, f); ecrire('mails/' + k, {p:i, a:p.email.trim().split(/[\s/;,]+/)[0], ...f, ...r, auto:r.texte, statut:'brouillon', cree:new Date().toISOString()}); id = n++ ? id : k; neufs.push(k);
+    const k = nid() + n, f = problemes(p), r = redige(p, f); ecrire('mails/' + k, {p:i, a:p.email.trim().split(/[\s/;,]+/)[0], ...f, ...r, auto:r.texte, ...(p.averif ? {averif:p.averif} : {}), statut:'brouillon', cree:new Date().toISOString()}); id = n++ ? id : k; neufs.push(k);
   }
   if (!n && !deja) return toast(ids.length > 1 ? 'Aucune de ces entreprises n’a d’e-mail utilisable' : 'Cette entreprise n’a pas d’e-mail utilisable');
   ui.choix = []; ui.ouvert = ''; ui.mails = 'brouillon'; ui.mail = id; ui.mq = ''; ui.mf = ''; location.hash = 'mails';
