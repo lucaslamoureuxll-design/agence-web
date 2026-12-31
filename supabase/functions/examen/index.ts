@@ -29,10 +29,11 @@ async function lire(depart: string) {
 
 export function relever(html: string, annee = new Date().getFullYear()) {
   const pb: string[] = [];
-  const texte = html.replace(/<(script|style|noscript)\b[\s\S]*?<\/\1>/gi, " ").replace(/<!--[\s\S]*?-->/g, " ").replace(/<[^>]+>/g, " ")
+  const texte = html.replace(/<(script|style|noscript|template)\b[\s\S]*?<\/\1>/gi, " ").replace(/<!--[\s\S]*?-->/g, " ").replace(/<[^>]+>/g, " ")
     .replace(/&copy;|&#169;|&#xa9;/gi, "©").replace(/&nbsp;/gi, " ").replace(/\s+/g, " ").trim();
   if (/ce domaine est (à vendre|en vente)|domain (name )?is for sale|^\W*index of \//i.test(texte)) return { etat: "ok", pb: ["autre"], an: 0 };
-  if (/lorem ipsum/i.test(texte)) pb.push("lorem");
+  // Le bloc « Lorem ipsum / Servi le / Repas » des sites Solocal est dans le code mais caché aux visiteurs.
+  if (/lorem ipsum/i.test(texte) && !/servi le\b/i.test(texte)) pb.push("lorem");
   if (texte.length < 1500 && /(site|page) (est )?(actuellement )?en (cours de )?(construction|maintenance|création)|under construction|coming soon/i.test(texte)) pb.push("construction");
   if (/<html|<body|<head/i.test(html) && html.length > 1000 && !/<meta[^>]+viewport/i.test(html)) pb.push("mobile");
   const ans = [...texte.matchAll(/(?:©|copyright|tous droits réservés)[^©]{0,30}?\b(20[012]\d)(?:\s*[-–/]\s*(20[012]\d))?/gi)].map((m) => Number(m[2] ?? m[1]));
