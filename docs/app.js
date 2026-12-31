@@ -450,6 +450,7 @@ function vueMails() {
   const bt = ui.boite;
   return `<div class="page"><header class="titre"><h1>Mails</h1>${bt ? `<span class="puce">Envoi depuis ${esc(bt.adresse)}</span>` : ''}</header>
   ${bt === null ? '<div class="note r rang"><span>Ta messagerie n’est pas encore connectée. Tu peux préparer et corriger les mails, mais pas les envoyer.</span><a class="bt pousse" href="#infos">Connecter ma messagerie</a></div>' : ''}
+  ${vueLot()}
   <div class="onglets" role="tablist">${[['brouillon', `À valider (${B.length})`], ['envoyé', `Envoyés (${V.length})`]].map(([k, t]) => `<button role="tab" id="ml-${k}" data-a="mailsVue" data-v="${k}" aria-selected="${ui.mails === k}">${t}</button>`).join('')}</div>
   ${ui.mails !== 'envoyé' && B.length > 10 ? `<div class="triM"><label class="cherche"><span class="cache">Rechercher un mail</span>${ic('loupe')}<input id="f-mq" type="search" data-f="mq" value="${esc(ui.mq || '')}" placeholder="Nom, métier, commune"></label><label><span class="cache">Afficher</span><select id="f-mf" data-f="mf">${Object.entries(TRIM).map(([k, [t, f]]) => `<option value="${k}"${(ui.mf || 'tous') === k ? ' selected' : ''}>${t} (${B.filter(([, x]) => f(x)).length})</option>`).join('')}</select></label></div>` : ''}
   ${m ? `<div class="courrier${choisi ? ' lu' : ''}"><ul class="carte pli">${l.map(([k, x]) => `<li><button id="mp-${k}" data-a="mailVoir" data-id="${k}"${k === id ? ' aria-current="true"' : ''}><b>${esc(ent(x.p)?.nom || x.a)}</b><small>${x.statut === 'envoyé' ? `Envoyé le ${esc(quand(x.le))}` : bloque(x) ? 'Envoi à vérifier' : x.statut === 'envoi' ? 'Envoi en cours' : `${esc(adresseDe(x) || 'Sans adresse')}${x.averif ? ', à vérifier' : ''}`}</small></button></li>`).join('')}</ul>${vueMail(id, m)}</div>`
@@ -474,6 +475,42 @@ function vueMail(id, m) {
   <div><small>Ajouté à la fin de chaque mail, car la loi demande de dire qui écrit et comment refuser :</small><p class="texte mut">${esc(pied())}</p></div>
   ${peut ? '' : '<p class="note r">Cette entreprise n’est plus à démarcher. Supprime ce brouillon.</p>'}
   <div class="rang"><button class="fort" id="mail-ok" data-a="mailEnvoyer" data-id="${id}"${envoyable(m) ? '' : ' disabled'}>${enc ? 'Envoi…' : ui.confirme === id ? `Confirmer l’envoi à ${esc(adresseDe(m))}` : 'Valider et envoyer'}</button>${sample ? `<button data-a="mailIA" data-id="${id}"${ia ? ' disabled' : ''}>${ia ? 'L’IA écrit…' : 'Réécrire avec l’IA'}</button>` : ''}${p ? `<button data-a="mailRefaire" data-id="${id}">Refaire le texte</button>` : ''}<button class="dang pousse" data-a="mailSup" data-id="${id}">Supprimer</button></div>`}</section>`;
+}
+// Envoi groupé : seulement les entreprises confirmées, jamais contactées, avec une adresse et sans point à vérifier.
+const lotPret = () => { const vues = new Set(); return brouillons().filter(([, m]) => { const p = ent(m.p), a = adresseDe(m).toLowerCase(); return m.statut === 'brouillon' && m.erreur !== 'adresse' && !!p && p.etat === 'Confirmée' && !ecartee(p) && !p.s.c?.length && !p.s.r && TRIM.prets[1](m) && !vues.has(a) && vues.add(a); }).map(x => x[0]); };
+function vueLot() {
+  const l = ui.lot;
+  if (l && !l.fini) return `<div class="note rang" role="status"><span><b>${l.ok} mail${l.ok > 1 ? 's' : ''} envoyé${l.ok > 1 ? 's' : ''} sur ${l.total}.</b> Garde cette page ouverte jusqu’à la fin.${l.ko ? ` ${l.ko} non parti${l.ko > 1 ? 's' : ''}.` : ''}</span><button class="pousse" id="lot-stop" data-a="lotStop"${l.stop ? ' disabled' : ''}>${l.stop ? 'Arrêt…' : 'Arrêter'}</button></div>`;
+  const fin = l ? `<div class="note rang" role="status"><span><b>${l.ok} mail${l.ok > 1 ? 's' : ''} envoyé${l.ok > 1 ? 's' : ''} sur ${l.total}.</b> ${l.ok ? 'Les contacts sont notés dans la liste. ' : ''}${esc(l.motif || '')}${l.ko ? ` ${l.ko} non parti${l.ko > 1 ? 's' : ''}, à revoir dans les brouillons.` : ''}</span></div>` : '';
+  const n = ui.boite && ui.mails !== 'envoyé' ? lotPret().length : 0;
+  return fin + (n > 1 ? `<div class="note rang"><span><b>${n} mails prêts</b>, un par entreprise confirmée et jamais contactée. Compte environ ${Math.max(1, Math.round(n * 8 / 60))} min, page ouverte.</span><button class="fort pousse" id="lot-ok" data-a="lotEnvoyer"${ui.envoi ? ' disabled' : ''}>${ui.confirme === 'lot' ? `Confirmer l’envoi des ${n} mails` : `Envoyer les ${n} mails`}</button></div>` : '');
+}
+async function envoyerLot() {
+  if (ui.envoi || (ui.lot && !ui.lot.fini)) return;
+  const ids = lotPret(), l = ui.lot = {total:ids.length, ok:0, ko:0}; let suite = 0, veille;
+  const garde = e => { e.preventDefault(); e.returnValue = ''; };
+  addEventListener('beforeunload', garde);
+  try { veille = await navigator.wakeLock?.request('screen'); } catch {}
+  for (const id of ids) {
+    if (l.stop) break;
+    if (!lotPret().includes(id)) continue; // changé ou retiré entre-temps
+    ui.envoi = id; rendre(1);
+    try {
+      if (!await toutEnvoye()) { l.motif = 'Arrêté : une saisie n’est pas enregistrée.'; break; }
+      const m = st.mails.get(id);
+      await window.Compte.messagerie.envoyer({id, a:adresseDe(m), objet:m.objet, texte:m.texte, pied:pied()});
+      noter(m.p, jour(), 'E-mail'); l.ok++; suite = 0;
+    } catch (e) {
+      const c = e?.code;
+      if (c !== 'deja') l.ko++;
+      if (c === 'messagerie_absente') ui.boite = null;
+      if (++suite > 2 || !['deja', 'adresse', 'opposition', 'introuvable', 'demande'].includes(c)) { l.motif = `Arrêté. ${ERR[c] || 'Le dernier mail n’est pas parti. Réessaie.'}`; break; }
+    } finally { ui.envoi = ''; rendre(1); }
+    if (!l.stop) await new Promise(r => setTimeout(r, window.CONFIG?.pauseLot ?? 5000)); // un envoi trop rapide passe pour du spam
+  }
+  await toutEnvoye();
+  removeEventListener('beforeunload', garde); veille?.release?.().catch(() => {});
+  l.fini = true; if (l.stop && l.ok + l.ko < l.total) l.motif = 'Arrêté à ta demande.'; ui.mail = ''; rendre(1);
 }
 async function envoyer(id) {
   if (ui.envoi) return;
@@ -538,6 +575,8 @@ function refaire(id, f) {
 }
 let tc;
 const AM = {
+  lotEnvoyer: () => { vidage(); if (ui.confirme === 'lot') { ui.confirme = ''; return void envoyerLot(); } ui.confirme = 'lot'; clearTimeout(tc); tc = setTimeout(() => { if (ui.confirme === 'lot') { ui.confirme = ''; rendre(); } }, 8000); },
+  lotStop: () => { ui.lot.stop = true; },
   mail1: b => preparer([b.dataset.id]), mailLot: () => preparer([...ui.choix]),
   mailsVue: b => { ui.mails = b.dataset.v; ui.mail = ''; }, mailVoir: b => { ui.mail = b.dataset.id; ui.confirme = ''; }, mailListe: () => { ui.mail = ''; }, pbVoir: () => { ui.pb = !ui.pb; },
   mailEnvoyer: b => { const id = b.dataset.id; vidage(); if (ui.confirme === id) { ui.confirme = ''; return void envoyer(id); } ui.confirme = id; clearTimeout(tc); tc = setTimeout(() => { if (ui.confirme === id) { ui.confirme = ''; rendre(); } }, 8000); }, mailIA: b => { vidage(); ecrireIA(b.dataset.id); },
