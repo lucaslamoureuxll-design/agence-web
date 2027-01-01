@@ -162,7 +162,7 @@ const avatar = () => { const f = profil().photo; return /^data:image\/jpeg;base6
 const brouillons = () => [...st.mails].filter(([, m]) => m.statut !== 'envoyé').sort((a, b) => (a[1].cree || '').localeCompare(b[1].cree || '') || a[0].localeCompare(b[0]));
 function menu(h) {
   const L = etapes('lancement'), dl = fait('lancement');
-  const R = [['tableau','tab','Tableau de bord',''], ['entreprises','ent','Entreprises',vivantes().filter(p => !ecartee(p) && cible(p)).length], ['mails','mail','Mails',brouillons().length || ''], ['clients','cli','Clients',st.clients.size || ''], ['checklist','chk','Checklist',`${L.filter(x => dl[x.id]).length}/${L.length}`]];
+  const R = [['tableau','tab','Tableau de bord',''], ['entreprises','ent','Entreprises',vivantes().filter(p => !ecartee(p) && cible(p)).length], ['mails','mail','Mails',premiers().length || ''], ['clients','cli','Clients',st.clients.size || ''], ['checklist','chk','Checklist',`${L.filter(x => dl[x.id]).length}/${L.length}`]];
   const ici = x => h === x || (x === 'clients' && h.startsWith('client-')) ? ' aria-current="page"' : '';
   poser($('.cote nav'), R.map(([k, i, t, n]) => `<a id="m-${k}" href="#${k}"${ici(k)}>${ic(i)}<span>${t}</span><em>${n}</em></a>`).join(''));
   const P = $('.profil'); if (h === 'infos') P.setAttribute('aria-current', 'page'); else P.removeAttribute('aria-current');
@@ -431,7 +431,7 @@ function preparer(ids) {
     const k = nid() + n, f = problemes(p), r = redige(p, f); ecrire('mails/' + k, {p:i, a:p.email.trim().split(/[\s/;,]+/)[0], ...f, ...r, auto:r.texte, ...(p.averif ? {averif:p.averif} : {}), statut:'brouillon', cree:new Date().toISOString()}); id = n++ ? id : k; neufs.push(k);
   }
   if (!n && !deja) return toast(ids.length > 1 ? 'Aucune de ces entreprises n’a d’e-mail utilisable' : 'Cette entreprise n’a pas d’e-mail utilisable');
-  ui.choix = []; ui.ouvert = ''; ui.mails = 'brouillon'; ui.mail = id; ui.mq = ''; ui.mf = ''; location.hash = 'mails';
+  ui.choix = []; ui.ouvert = ''; ui.mails = st.mails.get(id)?.relance ? 'relance' : 'brouillon'; ui.mail = id; ui.mq = ''; ui.mf = ''; location.hash = 'mails';
   examinerTout(neufs);
   const non = ids.length - n - deja;
   if (ids.length > 1) toast(`${n} mail${n > 1 ? 's' : ''} préparé${n > 1 ? 's' : ''}${deja ? `, ${deja} déjà en attente` : ''}${non ? `, ${non} sans e-mail utilisable ou à ne pas contacter` : ''}`);
@@ -439,24 +439,27 @@ function preparer(ids) {
 const quand = s => new Date(s).toLocaleString('fr-FR', {day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'});
 const bloque = m => m.statut === 'incertain' || (m.statut === 'envoi' && Date.now() - new Date(m.le) > 180000);
 const ERR = {identifiants:'Ta messagerie a refusé la connexion. Reconnecte-la dans ton profil.', serveur:'Ta messagerie ne répond pas. Réessaie dans quelques minutes.', adresse:'Cette adresse a été refusée. Vérifie-la.', messagerie_absente:'Connecte d’abord ta messagerie dans ton profil.', opposition:'Cette entreprise ne veut plus être contactée.', deja:'Ce mail est déjà parti ou en cours d’envoi.', incertain:'L’envoi a été coupé. Regarde dans tes messages envoyés avant de recommencer.', session_expired:'Ta session a expiré. Reconnecte-toi.', introuvable:'Ce brouillon n’existe plus.', demande:'Vérifie l’adresse, l’objet et le texte.', reseau:'Connexion coupée. Vérifie dans « Envoyés » avant de recommencer.'};
-const TRIM = {tous:['Tous', () => true], prets:['Prêts à relire', m => { const p = ent(m.p); return !!p && !p.x && !stop(p) && ADR.test(adresseDe(m)) && !m.averif; }], averif:['Point à vérifier', m => !!m.averif], relance:['Relances', m => !!m.relance], sans:['Sans adresse', m => !ADR.test(adresseDe(m))]};
-function listeMails() { // brouillons affichés : recherche, filtre, puis ceux qui ont une adresse en premier
-  const q = norm(ui.mq || ''), f = TRIM[ui.mf || 'tous'][1];
-  return brouillons().filter(([, m]) => { const p = ent(m.p); return f(m) && (!q || norm([p?.nom, p?.metier, p?.commune, m.a].join(' ')).includes(q)); })
+const TRIM = {tous:['Tous', () => true], prets:['Prêts à relire', m => { const p = ent(m.p); return !!p && !p.x && !stop(p) && ADR.test(adresseDe(m)) && !m.averif; }], averif:['Point à vérifier', m => !!m.averif], sans:['Sans adresse', m => !ADR.test(adresseDe(m))]};
+const premiers = () => brouillons().filter(([, m]) => !m.relance), relances = () => brouillons().filter(([, m]) => m.relance);
+const dejaVue = p => p?.s.c?.length ? p.s.c[p.s.c.length - 1].d : ''; // date du dernier contact
+function listeMails() { // brouillons de l’onglet : recherche, filtre (premiers mails), puis ceux qui ont une adresse en premier
+  const R = ui.mails === 'relance', q = norm(ui.mq || ''), f = R ? () => true : TRIM[ui.mf || 'tous'][1];
+  return (R ? relances() : premiers()).filter(([, m]) => { const p = ent(m.p); return f(m) && (!q || norm([p?.nom, p?.metier, p?.commune, m.a].join(' ')).includes(q)); })
     .map(x => [ADR.test(adresseDe(x[1])) ? 0 : 1, x]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
 }
 function vueMails() {
-  const B = brouillons(), V = [...st.mails].filter(([, m]) => m.statut === 'envoyé').sort((a, b) => (b[1].le || '').localeCompare(a[1].le || '')), l = ui.mails === 'envoyé' ? V : listeMails();
+  const R = ui.mails === 'relance', N = premiers(), Q = relances(), B = R ? Q : N, V = [...st.mails].filter(([, m]) => m.statut === 'envoyé').sort((a, b) => (b[1].le || '').localeCompare(a[1].le || '')), l = ui.mails === 'envoyé' ? V : listeMails();
   const choisi = l.some(([k]) => k === ui.mail), id = choisi ? ui.mail : l[0]?.[0], m = id && st.mails.get(id);
   const bt = ui.boite;
   return `<div class="page"><header class="titre"><h1>Mails</h1>${bt ? `<span class="puce">Envoi depuis ${esc(bt.adresse)}</span>` : ''}</header>
   ${bt === null ? '<div class="note r rang"><span>Ta messagerie n’est pas encore connectée. Tu peux préparer et corriger les mails, mais pas les envoyer.</span><a class="bt pousse" href="#infos">Connecter ma messagerie</a></div>' : ''}
   ${vueLot()}
-  <div class="onglets" role="tablist">${[['brouillon', `À valider (${B.length})`], ['envoyé', `Envoyés (${V.length})`]].map(([k, t]) => `<button role="tab" id="ml-${k}" data-a="mailsVue" data-v="${k}" aria-selected="${ui.mails === k}">${t}</button>`).join('')}</div>
-  ${ui.mails !== 'envoyé' && B.length > 10 ? `<div class="triM"><label class="cherche"><span class="cache">Rechercher un mail</span>${ic('loupe')}<input id="f-mq" type="search" data-f="mq" value="${esc(ui.mq || '')}" placeholder="Nom, métier, commune"></label><label><span class="cache">Afficher</span><select id="f-mf" data-f="mf">${Object.entries(TRIM).map(([k, [t, f]]) => `<option value="${k}"${(ui.mf || 'tous') === k ? ' selected' : ''}>${t} (${B.filter(([, x]) => f(x)).length})</option>`).join('')}</select></label></div>` : ''}
-  ${m ? `<div class="courrier${choisi ? ' lu' : ''}"><ul class="carte pli">${l.map(([k, x]) => `<li><button id="mp-${k}" data-a="mailVoir" data-id="${k}"${k === id ? ' aria-current="true"' : ''}><b>${esc(ent(x.p)?.nom || x.a)}</b><small>${x.statut === 'envoyé' ? `Envoyé le ${esc(quand(x.le))}` : bloque(x) ? 'Envoi à vérifier' : x.statut === 'envoi' ? 'Envoi en cours' : `${esc(adresseDe(x) || 'Sans adresse')}${x.averif ? ', à vérifier' : ''}`}</small></button></li>`).join('')}</ul>${vueMail(id, m)}</div>`
+  <div class="onglets" role="tablist">${[['brouillon', `Premiers mails (${N.length})`], ['relance', `Relances (${Q.length})`], ['envoyé', `Envoyés (${V.length})`]].map(([k, t]) => `<button role="tab" id="ml-${k}" data-a="mailsVue" data-v="${k}" aria-selected="${ui.mails === k}">${t}</button>`).join('')}</div>
+  <p class="mut">${R ? 'Un deuxième message, court, pour des entreprises déjà contactées. Rien ne part sans toi.' : ui.mails === 'envoyé' ? 'Les mails déjà partis, du plus récent au plus ancien.' : 'Des entreprises à qui tu n’as encore envoyé aucun mail. Relis, puis envoie.'}</p>
+  ${ui.mails !== 'envoyé' && B.length > 10 ? `<div class="triM"><label class="cherche"><span class="cache">Rechercher un mail</span>${ic('loupe')}<input id="f-mq" type="search" data-f="mq" value="${esc(ui.mq || '')}" placeholder="Nom, métier, commune"></label>${R ? '' : `<label><span class="cache">Afficher</span><select id="f-mf" data-f="mf">${Object.entries(TRIM).map(([k, [t, f]]) => `<option value="${k}"${(ui.mf || 'tous') === k ? ' selected' : ''}>${t} (${B.filter(([, x]) => f(x)).length})</option>`).join('')}</select></label>`}</div>` : ''}
+  ${m ? `<div class="courrier${choisi ? ' lu' : ''}"><ul class="carte pli">${l.map(([k, x]) => `<li><button id="mp-${k}" data-a="mailVoir" data-id="${k}"${k === id ? ' aria-current="true"' : ''}><b>${esc(ent(x.p)?.nom || x.a)}</b><small>${x.statut === 'envoyé' ? `Envoyé le ${esc(quand(x.le))}` : bloque(x) ? 'Envoi à vérifier' : x.statut === 'envoi' ? 'Envoi en cours' : x.relance ? esc([dejaVue(ent(x.p)) && `Contactée le ${court(dejaVue(ent(x.p)))}`, ent(x.p)?.s.rl && `à relancer le ${court(ent(x.p).s.rl)}`].filter(Boolean).join(', ') || adresseDe(x)) : `${esc(adresseDe(x) || 'Sans adresse')}${x.averif ? ', à vérifier' : ''}`}</small></button></li>`).join('')}</ul>${vueMail(id, m)}</div>`
   : ui.mails !== 'envoyé' && B.length ? '<div class="vide"><h2>Aucun mail trouvé</h2><p>Aucun brouillon ne correspond à cette recherche.</p></div>'
-  : ui.mails === 'envoyé' ? '<div class="vide"><h2>Aucun mail envoyé</h2><p>Les mails que tu valides apparaîtront ici.</p></div>' : '<div class="vide"><h2>Aucun mail à valider</h2><p>Dans la liste des entreprises, coche celles que tu veux contacter puis choisis « Préparer les mails ». Chaque mail est rédigé pour l’entreprise, et rien ne part sans ta validation.</p><a class="bt fort" href="#entreprises">Choisir des entreprises</a></div>'}</div>`;
+  : ui.mails === 'envoyé' ? '<div class="vide"><h2>Aucun mail envoyé</h2><p>Les mails que tu valides apparaîtront ici.</p></div>' : R ? '<div class="vide"><h2>Aucune relance</h2><p>Les relances préparées pour les entreprises déjà contactées apparaîtront ici.</p></div>' : '<div class="vide"><h2>Aucun mail à valider</h2><p>Dans la liste des entreprises, coche celles que tu veux contacter puis choisis « Préparer les mails ». Chaque mail est rédigé pour l’entreprise, et rien ne part sans ta validation.</p><a class="bt fort" href="#entreprises">Choisir des entreprises</a></div>'}</div>`;
 }
 function vuePb(id, m, p) {
   if (!p) return '';
@@ -469,7 +472,7 @@ function vuePb(id, m, p) {
 function vueMail(id, m) {
   const p = ent(m.p), d = 'mails/' + id, lire2 = m.statut !== 'brouillon', peut = p && !p.x && !stop(p), enc = ui.envoi === id, ok = ADR.test(adresseDe(m));
   return `<section class="carte pile mail"><button class="lien retour" data-a="mailListe">Tous les mails</button><div class="rang"><h2>${esc(p?.nom || 'Entreprise retirée')}</h2>${p ? `<button class="lien pousse" data-a="ouvrir" data-id="${p.id}">Voir la fiche</button>` : ''}</div>
-  ${m.erreur ? `<p class="note r">Ce mail n’est pas parti. ${esc(ERR[m.erreur] || '')}</p>` : ''}${p?.etat === 'Incertaine' && !lire2 ? `<p class="note"><b>Statut incertain.</b> ${esc(p.motif || 'Vérifie que l’entreprise existe toujours')}.</p>` : ''}
+  ${m.erreur ? `<p class="note r">Ce mail n’est pas parti. ${esc(ERR[m.erreur] || '')}</p>` : ''}${!lire2 && dejaVue(p) ? `<p class="note"><b>Déjà contactée le ${long(dejaVue(p))}.</b> ${m.relance ? `C’est une relance${p.s.rl ? `, prévue le ${long(p.s.rl)}` : ''}.` : 'Ce mail est un premier message : vérifie qu’il est encore utile.'}</p>` : ''}${p?.etat === 'Incertaine' && !lire2 ? `<p class="note"><b>Statut incertain.</b> ${esc(p.motif || 'Vérifie que l’entreprise existe toujours')}.</p>` : ''}
   ${lire2 ? `<dl><dt>À</dt><dd>${esc(m.a)}</dd><dt>De</dt><dd>${esc(m.de)}</dd><dt>Objet</dt><dd>${esc(m.objet)}</dd></dl><p class="texte">${esc(m.texte)}</p><p class="texte mut">${esc(m.pied)}</p>
   ${bloque(m) ? `<p class="note r">L’envoi a été coupé, je ne sais pas si ce mail est parti. Regarde dans les messages envoyés de ta messagerie.</p><div class="rang"><button data-a="mailParti" data-id="${id}">Il est bien parti</button><button data-a="mailReprendre" data-id="${id}">Il n’est pas parti</button></div>` : m.statut === 'envoi' ? '<p class="note">Envoi en cours…</p>' : ''}`
   : `${m.averif ? `<div class="note r rang"><span><b>À vérifier avant l’envoi.</b> ${esc(m.averif)}</span><button class="pousse" data-a="mailVu" data-id="${id}">C’est vérifié</button></div>` : ''}${vuePb(id, m, p)}${champ(d, 'a', 'À', adresseDe(m))}${ok ? '' : `<p class="note">Il manque une adresse e-mail valide. Saisis-la ici pour pouvoir envoyer ce mail.${p?.contact ? ` ${esc(p.contact)}.` : ''}${p?.tel || p?.tel2 ? ` Tu peux la demander au ${esc([p.tel, p.tel2].filter(Boolean).join(' ou au '))}.` : ''}</p>`}${champ(d, 'objet', 'Objet', m.objet)}${champ(d, 'texte', 'Message', m.texte, 'L').replace('rows="3"', 'rows="17"')}
@@ -477,14 +480,14 @@ function vueMail(id, m) {
   ${peut ? '' : '<p class="note r">Cette entreprise n’est plus à démarcher. Supprime ce brouillon.</p>'}
   <div class="rang"><button class="fort" id="mail-ok" data-a="mailEnvoyer" data-id="${id}"${envoyable(m) ? '' : ' disabled'}>${enc ? 'Envoi…' : ui.confirme === id ? `Confirmer l’envoi à ${esc(adresseDe(m))}` : 'Valider et envoyer'}</button>${sample ? `<button data-a="mailIA" data-id="${id}"${ia ? ' disabled' : ''}>${ia ? 'L’IA écrit…' : 'Réécrire avec l’IA'}</button>` : ''}${p ? `<button data-a="mailRefaire" data-id="${id}">Refaire le texte</button>` : ''}<button class="dang pousse" data-a="mailSup" data-id="${id}">Supprimer</button></div>`}</section>`;
 }
-// Envoi groupé : seulement les entreprises confirmées, jamais contactées, avec une adresse et sans point à vérifier.
-const lotPret = () => { const vues = new Set(); return brouillons().filter(([, m]) => { const p = ent(m.p), a = adresseDe(m).toLowerCase(); return m.statut === 'brouillon' && m.erreur !== 'adresse' && !!p && p.etat === 'Confirmée' && !ecartee(p) && !p.s.c?.length && !p.s.r && TRIM.prets[1](m) && !vues.has(a) && vues.add(a); }).map(x => x[0]); };
+// Envoi groupé : jamais de relance, seulement les entreprises confirmées, jamais contactées, avec une adresse et sans point à vérifier.
+const lotPret = () => { const vues = new Set(); return brouillons().filter(([, m]) => { const p = ent(m.p), a = adresseDe(m).toLowerCase(); return !m.relance && m.statut === 'brouillon' && m.erreur !== 'adresse' && !!p && p.etat === 'Confirmée' && !ecartee(p) && !p.s.c?.length && !p.s.r && TRIM.prets[1](m) && !vues.has(a) && vues.add(a); }).map(x => x[0]); };
 function vueLot() {
   const l = ui.lot;
   if (l && !l.fini) return `<div class="note rang" role="status"><span><b>${l.ok} mail${l.ok > 1 ? 's' : ''} envoyé${l.ok > 1 ? 's' : ''} sur ${l.total}.</b> Garde cette page ouverte jusqu’à la fin.${l.ko ? ` ${l.ko} non parti${l.ko > 1 ? 's' : ''}.` : ''}</span><button class="pousse" id="lot-stop" data-a="lotStop"${l.stop ? ' disabled' : ''}>${l.stop ? 'Arrêt…' : 'Arrêter'}</button></div>`;
   const fin = l ? `<div class="note rang" role="status"><span><b>${l.ok} mail${l.ok > 1 ? 's' : ''} envoyé${l.ok > 1 ? 's' : ''} sur ${l.total}.</b> ${l.ok ? 'Les contacts sont notés dans la liste. ' : ''}${esc(l.motif || '')}${l.ko ? ` ${l.ko} non parti${l.ko > 1 ? 's' : ''}, à revoir dans les brouillons.` : ''}</span></div>` : '';
-  const n = ui.boite && ui.mails !== 'envoyé' ? lotPret().length : 0;
-  return fin + (n > 1 ? `<div class="note rang"><span><b>${n} mails prêts</b>, un par entreprise confirmée et jamais contactée. Compte environ ${Math.max(1, Math.round(n * 8 / 60))} min, page ouverte.</span><button class="fort pousse" id="lot-ok" data-a="lotEnvoyer"${ui.envoi ? ' disabled' : ''}>${ui.confirme === 'lot' ? `Confirmer l’envoi des ${n} mails` : `Envoyer les ${n} mails`}</button></div>` : '');
+  const n = ui.boite && ui.mails === 'brouillon' ? lotPret().length : 0;
+  return fin + (n > 1 ? `<div class="note rang"><span><b>${n} premiers mails prêts</b>, un par entreprise confirmée et jamais contactée. Compte environ ${Math.max(1, Math.round(n * 8 / 60))} min, page ouverte.</span><button class="fort pousse" id="lot-ok" data-a="lotEnvoyer"${ui.envoi ? ' disabled' : ''}>${ui.confirme === 'lot' ? `Confirmer l’envoi des ${n} mails` : `Envoyer les ${n} mails`}</button></div>` : '');
 }
 async function envoyerLot() {
   if (ui.envoi || (ui.lot && !ui.lot.fini)) return;
@@ -579,7 +582,7 @@ const AM = {
   lotEnvoyer: () => { vidage(); if (ui.confirme === 'lot') { ui.confirme = ''; return void envoyerLot(); } ui.confirme = 'lot'; clearTimeout(tc); tc = setTimeout(() => { if (ui.confirme === 'lot') { ui.confirme = ''; rendre(); } }, 8000); },
   lotStop: () => { ui.lot.stop = true; },
   mail1: b => preparer([b.dataset.id]), mailLot: () => preparer([...ui.choix]),
-  mailsVue: b => { ui.mails = b.dataset.v; ui.mail = ''; }, mailVoir: b => { ui.mail = b.dataset.id; ui.confirme = ''; }, mailListe: () => { ui.mail = ''; }, pbVoir: () => { ui.pb = !ui.pb; },
+  mailsVue: b => { ui.mails = b.dataset.v; ui.mail = ''; if (location.hash !== '#mails') location.hash = 'mails'; }, mailVoir: b => { ui.mail = b.dataset.id; ui.confirme = ''; }, mailListe: () => { ui.mail = ''; }, pbVoir: () => { ui.pb = !ui.pb; },
   mailEnvoyer: b => { const id = b.dataset.id; vidage(); if (ui.confirme === id) { ui.confirme = ''; return void envoyer(id); } ui.confirme = id; clearTimeout(tc); tc = setTimeout(() => { if (ui.confirme === id) { ui.confirme = ''; rendre(); } }, 8000); }, mailIA: b => { vidage(); ecrireIA(b.dataset.id); },
   mailRefaire: b => { vidage(); const id = b.dataset.id, m = st.mails.get(id); refaire(id, m.pb ? {pb:m.pb, an:m.an || 0} : problemes(ent(m.p))); examiner(id); },
   mailSup: b => { vidage(); const id = b.dataset.id, m = {...st.mails.get(id)}, L = listeMails().map(x => x[0]), i = L.indexOf(id); supprimer('mails/' + id); ui.mail = L[i + 1] || L[i - 1] || ''; toast('Brouillon supprimé', () => { ecrire('mails/' + nid(), m); }); },
@@ -593,7 +596,7 @@ const AM = {
 
 /* ---------- tableau de bord ---------- */
 function vueTableau() {
-  const V = vivantes().filter(p => !ecartee(p) && cible(p)), B = brouillons().length, rel = V.filter(SUIVI.relance[1]).sort((a, b) => a.s.rl.localeCompare(b.s.rl)), n = k => V.filter(SUIVI[k][1]).length;
+  const V = vivantes().filter(p => !ecartee(p) && cible(p)), B = premiers().length, Q = relances().map(([, m]) => ent(m.p)?.s.rl || '').sort(), rel = V.filter(SUIVI.relance[1]).sort((a, b) => a.s.rl.localeCompare(b.s.rl)), n = k => V.filter(SUIVI[k][1]).length;
   const lundi = d => { const x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); x.setDate(x.getDate() - (x.getDay() + 6) % 7); return x; };
   const sem = Array.from({length:8}, (_, i) => { const x = lundi(new Date()); x.setDate(x.getDate() - 7 * (7 - i)); return {d:jour(x), n:0}; });
   for (const p of entreprises) for (const c of p.s.c || []) { const s = sem.findLast(x => c.d >= x.d); if (s) s.n++; }
@@ -602,7 +605,8 @@ function vueTableau() {
   const somme = (l, k) => euros(l.reduce((a, c) => a + (nombre(c.v?.[k]) || 0), 0)) + ' €';
   const L = etapes('lancement'), dl = fait('lancement'), pas = L.find(x => !dl[x.id]);
   const taches = [
-    ...(B ? [`<a href="#mails"><b>${B} mail${B > 1 ? 's' : ''} à valider</b><small>Relis, corrige, puis envoie</small></a>`] : []),
+    ...(B ? [`<button data-a="mailsVue" data-v="brouillon"><b>${B} premier${B > 1 ? 's' : ''} mail${B > 1 ? 's' : ''} à valider</b><small>Entreprises à qui tu n’as encore rien envoyé</small></button>`] : []),
+    ...(Q.length ? [`<button data-a="mailsVue" data-v="relance"><b>${Q.length} relance${Q.length > 1 ? 's' : ''} à valider</b><small>Entreprises déjà contactées${Q.find(Boolean) ? `, à partir du ${esc(court(Q.find(Boolean)))}` : ''}</small></button>`] : []),
     ...rel.slice(0, 5).map(p => `<button data-a="ouvrir" data-id="${p.id}" id="t-${p.id}"><b>Relancer ${esc(p.nom)}</b><small>${p.s.rl < jour() ? `Prévu le ${esc(court(p.s.rl))}` : 'Aujourd’hui'}${p.tel ? `, ${esc(p.tel)}` : ''}</small></button>`),
     ...(rel.length > 5 ? [`<button data-a="allerSuivi" data-v="relance"><b>${rel.length - 5} autre${rel.length > 6 ? 's' : ''} relance${rel.length > 6 ? 's' : ''}</b><small>Voir la liste complète</small></button>`] : []),
     ...clientsTries().map(([id, c]) => [id, c, avance(id).suite]).filter(x => x[2]).slice(0, 4).map(([id, c, s]) => `<a href="#client-${id}"><b>${esc(s.t)}</b><small>${esc(nomC(c))}</small></a>`),
@@ -611,7 +615,7 @@ function vueTableau() {
   const P = [['Entreprises à démarcher', V.length], ['Contactées', vus.length], ['Ont répondu', rep.length], ['Intéressées', oui], ['Clientes', V.filter(p => p.s.r === 'Client').length]];
   const tuile = (k, t, x, i) => `<button class="carte tuile" data-a="allerSuivi" data-v="${k}">${ic(i)}<b>${x}</b><span>${t}</span></button>`;
   return `<div class="page"><header class="titre"><div><h1>Bonjour ${esc(nomMoi().split(/\s+/)[0])}</h1><p class="mut">${esc(new Date().toLocaleDateString('fr-FR', {weekday:'long', day:'numeric', month:'long'}).replace(/^./, x => x.toUpperCase()))}</p></div></header>
-  <div class="tuiles">${tuile('relance', 'À relancer', rel.length, 'tel')}<a class="carte tuile" href="#mails">${ic('mail')}<b>${B}</b><span>Mails à valider</span></a>${tuile('afaire', 'À contacter', n('afaire'), 'ent')}${tuile('oui', 'Intéressées', oui, 'ok')}</div>
+  <div class="tuiles">${tuile('relance', 'À relancer', rel.length, 'tel')}<button class="carte tuile" data-a="mailsVue" data-v="brouillon">${ic('mail')}<b>${B}</b><span>Premiers mails à valider</span></button>${tuile('afaire', 'À contacter', n('afaire'), 'ent')}${tuile('oui', 'Intéressées', oui, 'ok')}</div>
   <div class="cartes2"><section class="carte pile"><h2>À faire</h2>${taches.length ? `<ul class="taches">${taches.map(t => `<li>${t}</li>`).join('')}</ul>` : '<p class="mut">Rien d’urgent. C’est le bon moment pour contacter de nouvelles entreprises.</p>'}</section>
   <div class="pile"><section class="carte pile"><div class="sect"><h2>Contacts par semaine</h2><small>${tot} en 8 semaines</small></div><ol class="colonnes" aria-label="Contacts par semaine">${sem.map((x, i) => `<li tabindex="0" title="Semaine du ${esc(court(x.d))} : ${x.n} contact${x.n > 1 ? 's' : ''}"><b>${x.n || ''}</b><i style="height:${x.n / mx * 100}%"></i><small>${i === 7 ? 'Cette sem.' : esc(court(x.d))}</small></li>`).join('')}</ol></section>
   <section class="carte pile"><h2>Où en est ta prospection</h2><ol class="parcours">${P.map(([t, x], i) => `<li><span>${t}</span><b>${x.toLocaleString('fr-FR')}</b><span class="fond"><i style="width:${V.length ? (x ? Math.max(1, x / V.length * 100) : 0) : 0}%"></i></span></li>`).join('')}</ol></section>

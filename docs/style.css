@@ -190,3 +190,4 @@ body.hors{grid-template-columns:1fr}.hors #vue{grid-column:1}.hors :is(.cote,.ha
 
 @media(prefers-reduced-motion:reduce){*,*::before{transition:none!important}}
 @media(prefers-reduced-transparency:reduce){:root{--carte:var(--plein);--champ:var(--plein)}.cote,.cote:hover{background:var(--foret)}dialog{background:var(--bg)}}
+@media (max-width:480px){.onglets button{padding-left:9px;padding-right:9px;font-size:14px}}
