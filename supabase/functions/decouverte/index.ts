@@ -24,7 +24,7 @@ const LOTS: Record<string, string>[] = [
 ];
 const EN_PLUS: Record<number, string> = { 4: "68.31Z", 6: "93.29Z" };
 // Du code d'activité au métier de la liste, le premier préfixe qui convient. Sans métier, l'entreprise n'est pas retenue
-// (santé, associations, administrations, location de logements, holdings, livreurs…).
+// (coiffeurs et barbiers, santé, associations, administrations, location de logements, holdings, livreurs…).
 const METIERS: [string, RegExp][] = [
   ["Animaux", /^(01\.4[39]|47\.76)/],
   ["Paysage, élagage", /^(81\.30|02\.)/],
@@ -41,7 +41,6 @@ const METIERS: [string, RegExp][] = [
   ["Couverture, zinguerie", /^43\.91/],
   ["Peinture, plâtrerie, sols", /^43\.3/],
   ["Rénovation, cuisine, dépannage", /^(43\.|95\.2[12])/],
-  ["Coiffure", /^96\.02A/],
   ["Beauté, bien-être", /^96\.(02B|04|09)/],
   ["Nettoyage, pressing, services", /^(81\.2|96\.01)/],
   ["Photo, événementiel", /^(74\.20|59\.11|82\.30|93\.29)/],
@@ -52,7 +51,7 @@ const METIERS: [string, RegExp][] = [
   ["Couture, tapisserie, artisanat", /^(1[345]\.|2[35]\.|32\.|95\.2)/],
   ["Commerce de détail", /^(47\.(?!73|74)|46\.)/],
 ];
-const metier = (naf: string) => /^96\.03/.test(naf) ? undefined : METIERS.find(([, r]) => r.test(naf))?.[0];
+const metier = (naf: string) => /^96\.(02A|03)/.test(naf) ? undefined : METIERS.find(([, r]) => r.test(naf))?.[0];
 
 const rep = (status: number, corps: unknown) => Response.json(corps, { status });
 const attendre = (ms: number) => new Promise((r) => setTimeout(r, ms));
