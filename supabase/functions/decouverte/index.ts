@@ -24,7 +24,7 @@ const LOTS: Record<string, string>[] = [
 ];
 const EN_PLUS: Record<number, string> = { 4: "68.31Z", 6: "93.29Z" };
 // Du code d'activité au métier de la liste, le premier préfixe qui convient. Sans métier, l'entreprise n'est pas retenue
-// (coiffeurs et barbiers, santé, associations, administrations, location de logements, holdings, livreurs…).
+// (santé, associations, administrations, location de logements, holdings, livreurs…).
 const METIERS: [string, RegExp][] = [
   ["Animaux", /^(01\.4[39]|47\.76)/],
   ["Paysage, élagage", /^(81\.30|02\.)/],
@@ -51,7 +51,9 @@ const METIERS: [string, RegExp][] = [
   ["Couture, tapisserie, artisanat", /^(1[345]\.|2[35]\.|32\.|95\.2)/],
   ["Commerce de détail", /^(47\.(?!73|74)|46\.)/],
 ];
-const metier = (naf: string) => /^96\.(02A|03)/.test(naf) ? undefined : METIERS.find(([, r]) => r.test(naf))?.[0];
+// Jamais ajoutés, au choix de Lucas : coiffeurs et barbiers, boulangeries, épiceries et alimentation générale, tabacs.
+const EXCLUS = /^(96\.(02A|03)|10\.71[A-C]|47\.(11|24|26))/;
+const metier = (naf: string) => EXCLUS.test(naf) ? undefined : METIERS.find(([, r]) => r.test(naf))?.[0];
 
 const rep = (status: number, corps: unknown) => Response.json(corps, { status });
 const attendre = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -126,6 +128,7 @@ Deno.serve(async (req) => {
     sirens.add(e.siren);
     if (e.opposition_diffusion_commerciale !== false || e.statut_diffusion !== "O" || etab.statut_diffusion_etablissement !== "O") { refus++; continue; }
     const officiel = casse(e.nom_raison_sociale || e.nom_complet.replace(/\s*\(.*$/, "")), enseigne = casse(etab.liste_enseignes?.[0] || etab.nom_commercial || "");
+    if (/\b(tabac|boulangerie|epicerie)\b/.test(norm(`${officiel} ${enseigne}`))) continue; // un bar-tabac est déclaré comme bar
     const commune = communes.get(norm(etab.libelle_commune)) ?? casse(etab.libelle_commune);
     if ([officiel, enseigne].some((n) => { const c = n && noms.get(cle(n)); return c && (c.has(norm(commune)) || c.has("")); })) continue;
     nouvelles.push({
