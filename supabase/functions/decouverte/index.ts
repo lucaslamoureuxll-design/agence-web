@@ -109,9 +109,11 @@ Deno.serve(async (req) => {
   } catch (e) { console.error(String(e)); return rep(502, { code: "source" }); } // la semaine suivante reprendra ce lot
 
   // La base est lue après le registre, pour écrire sur un état frais.
-  const { data: docs, error: e1 } = await sb.from("documents").select("collection,id,data").in("collection", ["base", "ajouts", "clients"]);
+  const { data: docs, error: e1 } = await sb.from("documents").select("collection,id,data").in("collection", ["base", "ajouts", "clients", "reglages"]);
   if (e1) { console.error(e1.message); return rep(500, { code: "erreur" }); }
-  const fiches: Fiche[] = docs.flatMap((x) => x.collection === "base" ? x.data.rows : x.collection === "ajouts" ? [{ ...x.data, id: x.id }] : [{ id: x.id, nom: x.data.f?.nom }]);
+  const fiches: Fiche[] = docs.flatMap((x) => x.collection === "reglages"
+    ? x.id === "listenoire" ? Object.entries(x.data.e ?? {}).filter(([, n]) => (n as Fiche).le).map(([id, n]) => ({ ...(n as Fiche), id })) : [] // « stop » : jamais ajoutées
+    : x.collection === "base" ? x.data.rows : x.collection === "ajouts" ? [{ ...x.data, id: x.id }] : [{ id: x.id, nom: x.data.f?.nom }]);
   const sirens = new Set(fiches.map((f) => f.siren).filter(Boolean));
   const noms = new Map<string, Set<string>>(); // une fiche sans SIREN se reconnaît au nom et à la commune
   for (const f of fiches) if (f.nom && f.prio !== "E") noms.set(cle(f.nom), (noms.get(cle(f.nom)) ?? new Set()).add(norm(f.commune)));

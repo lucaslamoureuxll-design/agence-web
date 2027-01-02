@@ -89,7 +89,7 @@ function ecrire(p, d) {
   const [c, i] = p.split('/');
   st[c].set(i, fusion(st[c].get(i) || {}, d));
   attente.set(p, fusion(attente.get(p) || {}, d));
-  if (c === 'ajouts' || c === 'suivi' || p === 'reglages/corbeille') compiler();
+  if (c === 'ajouts' || c === 'suivi' || c === 'reglages') compiler();
   vider(p);
 }
 async function vider(p) {
@@ -115,11 +115,30 @@ const envoi = new Map();
 function supprimer(p) { const [c, i] = p.split('/'); st[c].delete(i); attente.delete(p); connus.delete(p); db.doc(p).delete().catch(() => etat('Suppression non enregistrée', 1)); }
 let te;
 function etat(t, err) { const e = $('#etat'); clearTimeout(te); e.textContent = t; e.className = err ? 'err' : ''; if (t === 'Enregistré') te = setTimeout(() => etat(''), 1800); }
+// Liste noire (document « reglages/listenoire ») : entreprises qui ont répondu « stop ». Jamais affichées, même si une recherche ou un ajout les ramène.
+const pareil = s => norm(s).replace(/[^a-z0-9]+/g, ' ').trim(), telNu = s => String(s ?? '').replace(/\D/g, '').replace(/^(00)?33(0)?(?=\d{9}$)/, '0');
+const noires = () => Object.entries(st.reglages.get('listenoire')?.e || {}).filter(([, x]) => x.le);
+function cleNoire(l = noires()) {
+  const S = new Set();
+  for (const [id, x] of l) { S.add('i' + id); for (const c of cles(x)) S.add(c); }
+  return p => S.has('i' + p.id) || cles(p).some(c => S.has(c));
+}
+const cles = x => [x.siren && 's' + String(x.siren).replace(/\D/g, ''), ...String(x.email || '').toLowerCase().split(/[\s/;,]+/).filter(m => m.includes('@')).map(m => 'm' + m), ...[x.tel, x.tel2].map(telNu).filter(t => t.length > 8).map(t => 't' + t), x.nom && x.commune && 'n' + pareil(x.nom) + '|' + pareil(x.commune)].filter(Boolean);
+function noircir(id) { // « stop » : l'entreprise quitte Scalyweb, ses brouillons aussi
+  const p = ent(id), av = {r:p.s.r || '', rl:p.s.rl || ''}, B = [...st.mails].filter(([, m]) => m.p === id && m.statut === 'brouillon');
+  ecrire('suivi/' + id, {r:'Ne plus contacter', rl:''});
+  ecrire('reglages/listenoire', {e:{[id]:{nom:p.nom || '', siren:p.siren || '', email:p.email || '', tel:p.tel || '', tel2:p.tel2 || '', commune:p.commune || '', le:jour()}}});
+  for (const [k] of B) supprimer('mails/' + k);
+  ui.choix = ui.choix.filter(i => i !== id); if (ui.ouvert === id) ui.ouvert = '';
+  toast(`${p.nom} ajoutée à la liste noire`, () => { blanchir(id, av); for (const [k, m] of B) ecrire('mails/' + k, m); });
+}
+function blanchir(id, av = {r:''}) { ecrire('reglages/listenoire', {e:{[id]:{le:''}}}); ecrire('suivi/' + id, av); }
 function compiler() {
   const base = [...st.base].sort((a, b) => a[0].localeCompare(b[0], 'fr', {numeric:true})).flatMap(([, d]) => d.rows || []);
   const plusl = [...st.ajouts].map(([id, d]) => ({...d, id, prio:d.prio || 'A', ajout:1}));
   const jete = st.reglages.get('corbeille')?.ids || {};
   entreprises = [...plusl, ...base].map(p => { const s = st.suivi.get(p.id) || {}; return {...p, tel:s.tel ?? p.tel, email:s.email ?? p.email, site:s.site ?? p.site, s, x:jete[p.id] || ''}; });
+  const noire = cleNoire(); entreprises = entreprises.filter(p => !noire(p));
 }
 const moi = () => { const m = {...DEF}; for (const [k, v] of Object.entries(st.reglages.get('moi') || {})) if (v !== '') m[k] = v; return m; };
 const ent = id => entreprises.find(p => p.id === id);
@@ -237,7 +256,14 @@ function filtrees() {
   return l;
 }
 const lienSite = s => /^https?:\/\//.test(s || '') ? `<a href="${esc(s)}" target="_blank" rel="noopener">${esc(s.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '').slice(0, 40))}</a>` : esc(s);
+function vueNoire() {
+  const l = noires().sort((a, b) => b[1].le.localeCompare(a[1].le));
+  return `<div class="page"><header class="titre"><h1>Liste noire</h1><div class="rang"><button class="fort" data-a="raz">Retour à la liste</button></div></header>
+  <p>Ces entreprises ont demandé à ne plus être contactées. Elles ne peuvent plus revenir dans Scalyweb, ni par une recherche automatique, ni par un ajout à la main.</p>
+  ${l.length ? `<ul class="carte journal noire">${l.map(([id, x]) => `<li><span><b>${esc(x.nom)}</b> <small>${esc([x.commune, x.email, x.tel].filter(Boolean).join(', '))}</small></span><span class="pousse">Depuis le ${esc(long(x.le))}</span><button class="lien" data-a="blanchir" data-id="${esc(id)}">Retirer</button></li>`).join('')}</ul>` : '<div class="vide"><h2>Liste noire vide</h2><p>Dans une fiche, choisis la réponse « Ne plus contacter » pour y mettre une entreprise.</p></div>'}</div>`;
+}
 function vueEnt() {
+  if (ui.liste === 'L') return vueNoire();
   if (!entreprises.length) return '<div class="page"><div class="vide"><h1>Aucune entreprise</h1><p>La liste n’est pas encore chargée.</p><button class="fort" data-a="ajout">Ajouter une entreprise</button></div></div>';
   const V = vivantes(), l = filtrees(), par = 50, np = Math.max(1, Math.ceil(l.length / par)), corb = ui.liste === 'X', nx = entreprises.length - V.length, G = V.filter(dansGroupe), W = V.filter(p => !ecartee(p)), ng = k => W.filter(p => k === 'P' ? famille(p) : k ? groupe(p) === k : cible(p)).length;
   ui.page = Math.min(ui.page, np - 1);
@@ -249,7 +275,7 @@ function vueEnt() {
   <div class="etapes" role="group" aria-label="Filtrer par suivi">${Object.entries(SUIVI).map(([k, [t, f]]) => `<button data-a="suivi" data-v="${k}" id="s-${k || 'tout'}" aria-pressed="${ui.suivi === k}"><b>${G.filter(f).length}</b><span>${t}</span></button>`).join('')}</div>`}
   <div class="barre"><label class="cherche"><span class="cache">Rechercher</span>${ic('loupe')}<input id="f-q" type="search" data-f="q" value="${esc(ui.q)}" placeholder="Nom, métier, commune, téléphone"></label>
   <button class="mob" data-a="filtres" aria-expanded="${!!ui.filtres}">Filtres${nf ? ` (${nf})` : ''}</button>
-  <div class="filtres${ui.filtres ? ' on' : ''}"><label><span class="cache">Liste</span><select id="f-liste" data-f="liste">${opt([['A','Priorité A'],['B','Priorité B'],['C','Priorité C'],['E','Écartées'],['I','Statut incertain'],['N','Nouvelles'],['X',`Supprimées (${nx})`]], ui.liste, 'Toutes les priorités')}</select></label>
+  <div class="filtres${ui.filtres ? ' on' : ''}"><label><span class="cache">Liste</span><select id="f-liste" data-f="liste">${opt([['A','Priorité A'],['B','Priorité B'],['C','Priorité C'],['E','Écartées'],['I','Statut incertain'],['N','Nouvelles'],['X',`Supprimées (${nx})`],['L',`Liste noire (${noires().length})`]], ui.liste, 'Toutes les priorités')}</select></label>
   <label><span class="cache">Métier</span><select id="f-metier" data-f="metier">${opt([...Object.entries(FAM).map(([k, t]) => ['fam:' + k, `${t} (tous)`]), ...uniq('metier').map(x => [x, x])], ui.metier, 'Tous les métiers')}</select></label>
   <label><span class="cache">Commune</span><select id="f-commune" data-f="commune">${opt(uniq('commune'), ui.commune, 'Toutes les communes')}</select></label>
   <label><span class="cache">Site ou e-mail</span><select id="f-web" data-f="web">${opt([['email','Avec un e-mail'], ...uniq('web').map(x => [x, x])], ui.web, 'Tous les sites')}</select></label></div></div>
@@ -295,10 +321,11 @@ function jeter(ids, x) {
 }
 function noter(id, d, k) {
   const p = ent(id), c = [...(p.s.c || []), {d, k}].sort((a, b) => a.d.localeCompare(b.d));
-  const r = dt(d); r.setDate(r.getDate() + 7);
+  const r = dt(d); r.setDate(r.getDate() + 21); // relance 3 semaines après le premier contact (choix de Lucas)
   ecrire('suivi/' + id, {c, rl: c.length === 1 && !p.s.r ? jour(r) : ''});
 }
 function repondre(id, r) {
+  if (r === 'Ne plus contacter') return noircir(id);
   const av = {r: ent(id).s.r || '', rl: ent(id).s.rl || ''};
   ecrire('suivi/' + id, {r, ...(r && r !== 'À rappeler' ? {rl:''} : {})});
   toast(r ? `Réponse notée : ${r}` : 'Réponse effacée', () => ecrire('suivi/' + id, av));
@@ -992,9 +1019,10 @@ const A = {
   page: b => { ui.page += +b.dataset.v; setTimeout(() => $('.barre').scrollIntoView(), 0); },
   ouvrir: b => { ui.ouvert = b.dataset.id; }, fermer: () => { ui.ouvert = ''; }, ajout: () => { ui.ouvert = 'nouvelle'; },
   csv, pdf: () => { pdf(); },
-  contact: b => { const id = b.dataset.id, s = ent(id).s; if (!s.c?.length) { noter(id, jour(), 'Téléphone'); toast('Contact noté, relance dans 7 jours', () => ecrire('suivi/' + id, {c:[], rl:s.rl || ''})); } else ui.ouvert = id; },
+  contact: b => { const id = b.dataset.id, s = ent(id).s; if (!s.c?.length) { noter(id, jour(), 'Téléphone'); toast('Contact noté, relance dans 3 semaines', () => ecrire('suivi/' + id, {c:[], rl:s.rl || ''})); } else ui.ouvert = id; },
   retirer: b => { const c = [...ent(b.dataset.id).s.c]; c.splice(+b.dataset.v, 1); ecrire('suivi/' + b.dataset.id, {c, ...(c.length ? {} : {rl:''})}); },
   versClient: b => { creerClient(ent(b.dataset.id)); }, nouveauClient: () => creerClient(),
+  blanchir: b => { if (confirm('Retirer cette entreprise de la liste noire ? Elle réapparaîtra dans Scalyweb.')) blanchir(b.dataset.id); },
   jeter1: b => jeter([b.dataset.id], 1), remettre1: b => jeter([b.dataset.id], 0), jeter: () => jeter([...ui.choix], 1), remettre: () => jeter([...ui.choix], 0),
   vider: () => { ui.choix = []; }, toutes: () => { ui.choix = filtrees().map(p => p.id); }, filtres: () => { ui.filtres = !ui.filtres; },
   choisir: b => { ui.choix = b.checked ? [...ui.choix, b.dataset.id] : ui.choix.filter(i => i !== b.dataset.id); },
@@ -1055,7 +1083,7 @@ document.addEventListener('submit', e => {
   e.preventDefault(); const f = e.target, v = Object.fromEntries(new FormData(f)); if (!pret) return;
   if (f.dataset.a === 'lier') return lier(v);
   if (f.dataset.a === 'noter') noter(f.dataset.id, v.d, v.k);
-  if (f.dataset.a === 'creerEnt') { const id = 'a' + nid(); for (const k in v) v[k] = v[k].trim(); if (!v.nom) return; if (v.site && !/^https?:/.test(v.site)) v.site = 'https://' + v.site; ecrire('ajouts/' + id, {...v, metier:v.metier || 'Autre'}); ui.ouvert = id; }
+  if (f.dataset.a === 'creerEnt') { const id = 'a' + nid(); for (const k in v) v[k] = v[k].trim(); if (!v.nom) return; if (cleNoire()(v)) return toast('Cette entreprise est dans ta liste noire, elle a demandé à ne plus être contactée'); if (v.site && !/^https?:/.test(v.site)) v.site = 'https://' + v.site; ecrire('ajouts/' + id, {...v, metier:v.metier || 'Autre'}); ui.ouvert = id; }
   rendre(1);
 });
 $('#fiche').addEventListener('close', () => { if (ui.ouvert) { ui.ouvert = ''; rendre(1); } document.body.append($('#toast')); });
