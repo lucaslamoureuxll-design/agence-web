@@ -207,6 +207,9 @@ const PAR_METIER = {'Coiffure':'R', 'Beauté, bien-être':'R', 'Commerce de dét
 // Hébergements loués par une plateforme de réservation : hors cible.
 const PLATEFORME = /\b(airbnb|booking|abritel|vrbo|gites-de-france|clevacances|expedia|hotels)\.[a-z]/i;
 const groupe = p => p.s.g || p.groupe || (p.metier === 'Hébergement touristique' && PLATEFORME.test(p.site || '') ? 'H' : /\b(haras|ecuries?|equestre|hippique|elevage|chatterie)\b/.test(norm(p.nom)) ? 'H' : p.metier === 'Animaux' && /toilett|canin/.test(norm(p.nom)) ? 'R' : p.ajout ? 'V' : PAR_METIER[p.metier] || 'V');
+// Métiers que Lucas veut voir en premier. Le champ « fam » de la fiche corrige le métier quand le registre dit autre chose (« - » : aucun des trois).
+const FAM = {B:'Bâtiment', R:'Restaurants', M:'Métiers manuels'};
+const famille = p => p.fam ? (p.fam === '-' ? '' : p.fam) : (m => /macon|electri|plomb|menuis|charpent|couvert|peint|renov|paysag|carrel|platr|terrass/.test(m) ? 'B' : /restau|brasserie|creperie|pizz|\bbar\b|cafe/.test(m) ? 'R' : /garage|carross|couture|tapiss|artisan|ferronn|soudu|repar/.test(m) ? 'M' : '')(norm(p.metier));
 const suivie = p => vu(p) || !!p.s.r || !!p.s.rl; // une entreprise déjà suivie reste toujours visible
 const cible = p => 'VRC'.includes(groupe(p)) || suivie(p);
 const motifE = p => p.motif || (p.registre === 'Fermée' ? 'Semble fermée' : 'Refuse la prospection');
@@ -219,14 +222,14 @@ const IC = {
   poub:'<path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 11v6M14 11v6"/>', loupe:'<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>', ok:'<path d="m5 12 5 5L20 7"/>', tel:'<path d="M5 3h4l2 5-3 2a12 12 0 0 0 6 6l2-3 5 2v4a2 2 0 0 1-2 2A17 17 0 0 1 3 5a2 2 0 0 1 2-2Z"/>'
 };
 const ic = k => `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[k]}</svg>`;
-const dansGroupe = p => ui.grp === 'T' || (ui.grp ? groupe(p) === ui.grp : cible(p) || !!ui.q.trim()); // une recherche regarde partout
+const dansGroupe = p => ui.grp === 'T' || (ui.grp === 'P' ? !!famille(p) : ui.grp ? groupe(p) === ui.grp : cible(p) || !!ui.q.trim()); // une recherche regarde partout
 function filtrees() {
   const q = norm(ui.q).split(/\s+/).filter(Boolean);
-  let l = entreprises.filter(p => (ui.liste === 'X' ? !!p.x : !p.x && (ui.liste === 'I' ? !ecartee(p) && p.etat === 'Incertaine' : ui.liste === 'N' ? !ecartee(p) && nouvelle(p) : ui.liste ? p.prio === ui.liste : !ecartee(p))) && (!ui.metier || p.metier === ui.metier) && (!ui.commune || p.commune === ui.commune)
+  let l = entreprises.filter(p => (ui.liste === 'X' ? !!p.x : !p.x && (ui.liste === 'I' ? !ecartee(p) && p.etat === 'Incertaine' : ui.liste === 'N' ? !ecartee(p) && nouvelle(p) : ui.liste ? p.prio === ui.liste : !ecartee(p))) && (!ui.metier || (ui.metier.startsWith('fam:') ? famille(p) === ui.metier.slice(4) : p.metier === ui.metier)) && (!ui.commune || p.commune === ui.commune)
     && (!ui.web || (ui.web === 'email' ? !!p.email : p.web === ui.web)) && (!ui.suivi || ui.liste === 'X' || SUIVI[ui.suivi][1](p))
     && (!q.length || (t => q.every(m => t.includes(m)))(norm([p.nom, p.metier, p.commune, p.tel, String(p.tel ?? '').replace(/\s/g, ''), p.email, p.site, p.s.n].join(' ')))));
   if (!['E','X'].includes(ui.liste)) l = l.filter(dansGroupe);
-  if (ui.tri === 'prio') { const r = p => (vu(p) && !p.s.r ? 100 : 0) + 'ABCE'.indexOf(p.prio) * 10 + RANG.indexOf(groupe(p)); // à contacter d’abord, puis déjà contactées sans réponse
+  if (ui.tri === 'prio') { const r = p => (vu(p) && !p.s.r ? 1000 : 0) + (famille(p) ? 0 : 100) + 'ABCE'.indexOf(p.prio) * 10 + RANG.indexOf(groupe(p)); // à contacter d’abord, métiers prioritaires en tête, puis déjà contactées sans réponse
     l = [...l].sort((a, b) => r(a) - r(b)); }
   if (ui.tri === 'km') l = [...l].sort((a, b) => (a.km ?? 99) - (b.km ?? 99));
   if (ui.tri === 'nom') l = [...l].sort((a, b) => a.nom.localeCompare(b.nom, 'fr'));
@@ -236,18 +239,18 @@ function filtrees() {
 const lienSite = s => /^https?:\/\//.test(s || '') ? `<a href="${esc(s)}" target="_blank" rel="noopener">${esc(s.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '').slice(0, 40))}</a>` : esc(s);
 function vueEnt() {
   if (!entreprises.length) return '<div class="page"><div class="vide"><h1>Aucune entreprise</h1><p>La liste n’est pas encore chargée.</p><button class="fort" data-a="ajout">Ajouter une entreprise</button></div></div>';
-  const V = vivantes(), l = filtrees(), par = 50, np = Math.max(1, Math.ceil(l.length / par)), corb = ui.liste === 'X', nx = entreprises.length - V.length, G = V.filter(dansGroupe), W = V.filter(p => !ecartee(p)), ng = k => W.filter(p => k ? groupe(p) === k : cible(p)).length;
+  const V = vivantes(), l = filtrees(), par = 50, np = Math.max(1, Math.ceil(l.length / par)), corb = ui.liste === 'X', nx = entreprises.length - V.length, G = V.filter(dansGroupe), W = V.filter(p => !ecartee(p)), ng = k => W.filter(p => k === 'P' ? famille(p) : k ? groupe(p) === k : cible(p)).length;
   ui.page = Math.min(ui.page, np - 1);
   const uniq = k => [...new Set((corb || ui.liste === 'E' ? V : G).map(p => p[k]).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'fr'));
   const pg = l.slice(ui.page * par, ui.page * par + par), ch = new Set(ui.choix), tout = pg.length && pg.every(p => ch.has(p.id)), nf = ['liste','metier','commune','web'].filter(k => ui[k]).length;
   return `<div class="page"><header class="titre"><h1>${corb ? 'Entreprises supprimées' : 'Entreprises'}</h1><div class="rang">${corb ? '<button class="fort" data-a="raz">Retour à la liste</button>' : `${downloads ? '<button data-a="csv">Exporter</button>' : ''}<button class="fort" data-a="ajout">Ajouter une entreprise</button>`}</div></header>
-  ${corb ? '<p>Elles n’apparaissent plus nulle part ailleurs. Remets-les dans la liste quand tu veux, avec leur suivi et tes notes.</p>' : `<div class="onglets" role="group" aria-label="Type de site">${[['', 'Mes cibles', ng('')], ...RANG.map(k => [k, GROUPES[k][0], ng(k)]), ['T', 'Toutes', W.length]].map(([k, t, n]) => `<button data-a="grp" data-v="${k}" id="g-${k || 'cible'}" aria-pressed="${ui.grp === k}">${t} <small>${n}</small></button>`).join('')}</div>
-  <p class="mut">${ui.grp === 'T' ? 'Toute la liste, sans tri.' : ui.grp ? GROUPES[ui.grp][1] : 'Les entreprises à qui un site simple suffit : vitrines, rendez-vous et boutiques. Les autres sont rangées à part, rien n’est supprimé.'}</p>
+  ${corb ? '<p>Elles n’apparaissent plus nulle part ailleurs. Remets-les dans la liste quand tu veux, avec leur suivi et tes notes.</p>' : `<div class="onglets" role="group" aria-label="Type de site">${[['', 'Mes cibles', ng('')], ['P', 'Prioritaires', ng('P')], ...RANG.map(k => [k, GROUPES[k][0], ng(k)]), ['T', 'Toutes', W.length]].map(([k, t, n]) => `<button data-a="grp" data-v="${k}" id="g-${k || 'cible'}" aria-pressed="${ui.grp === k}">${t} <small>${n}</small></button>`).join('')}</div>
+  <p class="mut">${ui.grp === 'T' ? 'Toute la liste, sans tri.' : ui.grp === 'P' ? 'Bâtiment, restaurants et métiers manuels. Le filtre « Métier » permet d’en choisir un seul.' : ui.grp ? GROUPES[ui.grp][1] : 'Les entreprises à qui un site simple suffit : vitrines, rendez-vous et boutiques. Les autres sont rangées à part, rien n’est supprimé.'}</p>
   <div class="etapes" role="group" aria-label="Filtrer par suivi">${Object.entries(SUIVI).map(([k, [t, f]]) => `<button data-a="suivi" data-v="${k}" id="s-${k || 'tout'}" aria-pressed="${ui.suivi === k}"><b>${G.filter(f).length}</b><span>${t}</span></button>`).join('')}</div>`}
   <div class="barre"><label class="cherche"><span class="cache">Rechercher</span>${ic('loupe')}<input id="f-q" type="search" data-f="q" value="${esc(ui.q)}" placeholder="Nom, métier, commune, téléphone"></label>
   <button class="mob" data-a="filtres" aria-expanded="${!!ui.filtres}">Filtres${nf ? ` (${nf})` : ''}</button>
   <div class="filtres${ui.filtres ? ' on' : ''}"><label><span class="cache">Liste</span><select id="f-liste" data-f="liste">${opt([['A','Priorité A'],['B','Priorité B'],['C','Priorité C'],['E','Écartées'],['I','Statut incertain'],['N','Nouvelles'],['X',`Supprimées (${nx})`]], ui.liste, 'Toutes les priorités')}</select></label>
-  <label><span class="cache">Métier</span><select id="f-metier" data-f="metier">${opt(uniq('metier'), ui.metier, 'Tous les métiers')}</select></label>
+  <label><span class="cache">Métier</span><select id="f-metier" data-f="metier">${opt([...Object.entries(FAM).map(([k, t]) => ['fam:' + k, `${t} (tous)`]), ...uniq('metier').map(x => [x, x])], ui.metier, 'Tous les métiers')}</select></label>
   <label><span class="cache">Commune</span><select id="f-commune" data-f="commune">${opt(uniq('commune'), ui.commune, 'Toutes les communes')}</select></label>
   <label><span class="cache">Site ou e-mail</span><select id="f-web" data-f="web">${opt([['email','Avec un e-mail'], ...uniq('web').map(x => [x, x])], ui.web, 'Tous les sites')}</select></label></div></div>
   ${ui.liste === 'E' ? '<p class="note r">Ces entreprises sont fermées, en liquidation, ou ont refusé la prospection. Elles ne sont pas à démarcher.</p>' : ''}
@@ -443,13 +446,13 @@ function preparer(ids) {
 const quand = s => new Date(s).toLocaleString('fr-FR', {day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'});
 const bloque = m => m.statut === 'incertain' || (m.statut === 'envoi' && Date.now() - new Date(m.le) > 180000);
 const ERR = {identifiants:'Ta messagerie a refusé la connexion. Reconnecte-la dans ton profil.', serveur:'Ta messagerie ne répond pas. Réessaie dans quelques minutes.', adresse:'Cette adresse a été refusée. Vérifie-la.', messagerie_absente:'Connecte d’abord ta messagerie dans ton profil.', opposition:'Cette entreprise ne veut plus être contactée.', deja:'Ce mail est déjà parti ou en cours d’envoi.', incertain:'L’envoi a été coupé. Regarde dans tes messages envoyés avant de recommencer.', session_expired:'Ta session a expiré. Reconnecte-toi.', introuvable:'Ce brouillon n’existe plus.', demande:'Vérifie l’adresse, l’objet et le texte.', reseau:'Connexion coupée. Vérifie dans « Envoyés » avant de recommencer.'};
-const TRIM = {tous:['Tous', () => true], prets:['Prêts à relire', m => { const p = ent(m.p); return !!p && !p.x && !stop(p) && ADR.test(adresseDe(m)) && !m.averif; }], averif:['Point à vérifier', m => !!m.averif], sans:['Sans adresse', m => !ADR.test(adresseDe(m))]};
+const TRIM = {tous:['Tous', () => true], prio:['Métiers prioritaires', m => !!famille(ent(m.p) || {})], ...Object.fromEntries(Object.entries(FAM).map(([k, t]) => [k, [t, m => famille(ent(m.p) || {}) === k]])), prets:['Prêts à relire', m => { const p = ent(m.p); return !!p && !p.x && !stop(p) && ADR.test(adresseDe(m)) && !m.averif; }], averif:['Point à vérifier', m => !!m.averif], sans:['Sans adresse', m => !ADR.test(adresseDe(m))]};
 const premiers = () => brouillons().filter(([, m]) => !m.relance), relances = () => brouillons().filter(([, m]) => m.relance);
 const dejaVue = p => p?.s.c?.length ? p.s.c[p.s.c.length - 1].d : ''; // date du dernier contact
-function listeMails() { // brouillons de l’onglet : recherche, filtre (premiers mails), puis ceux qui ont une adresse en premier
+function listeMails() { // brouillons de l’onglet : recherche, filtre (premiers mails), puis ceux qui ont une adresse, métiers prioritaires en tête
   const R = ui.mails === 'relance', q = norm(ui.mq || ''), f = R ? () => true : TRIM[ui.mf || 'tous'][1];
   return (R ? relances() : premiers()).filter(([, m]) => { const p = ent(m.p); return f(m) && (!q || norm([p?.nom, p?.metier, p?.commune, m.a].join(' ')).includes(q)); })
-    .map(x => [ADR.test(adresseDe(x[1])) ? 0 : 1, x]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
+    .map(x => [(ADR.test(adresseDe(x[1])) ? 0 : 2) + (famille(ent(x[1].p) || {}) ? 0 : 1), x]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
 }
 function vueMails() {
   const R = ui.mails === 'relance', N = premiers(), Q = relances(), B = R ? Q : N, V = [...st.mails].filter(([, m]) => m.statut === 'envoyé').sort((a, b) => (b[1].le || '').localeCompare(a[1].le || '')), l = ui.mails === 'envoyé' ? V : listeMails();
